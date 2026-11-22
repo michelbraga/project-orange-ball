@@ -253,7 +253,7 @@ Ao fim de cada etapa: resumir o que foi feito, o que foi decidido e o que ficou 
 - Os totais da temporada 2025-26 batem 100% com os oficiais (GP, PTS, STL).
 
 **Decisões:**
-- A idade é a idade completa em 1º de fevereiro da temporada, calculada pela data de nascimento. Sem data de nascimento, usa a idade do `LeagueDashPlayerStats`.
+- A idade é a idade completa em 1º de fevereiro da temporada, calculada pela data de nascimento. Sem data de nascimento, usa a idade do `LeagueDashPlayerStats`. A data de nascimento foi obtida para 5.156 de 5.158 jogadores; ficaram sem idade só 3 jogador-temporadas antigas (ids 79635 e 200603, sem dados no endpoint). Comparada com a idade do `LeagueDashPlayerStats`, a nossa costuma ser igual ou 1 ano menor, porque a data de referência é outra; o importante é usar uma definição só em todas as eras.
 - Como os logs são jogo a jogo, `features.build(asof=data)` reconstrói qualquer recorte mensal de qualquer temporada. Isso cobre a seção 4.3 e permite fazer o backtest no meio da temporada, coerente com t+1 = restante da temporada.
 
 **Em aberto:**
