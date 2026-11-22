@@ -100,7 +100,11 @@ def add_age(ps: pd.DataFrame) -> pd.DataFrame:
 
 
 def build(asof: dt.date | None = None, seasons: list[str] | None = None) -> pd.DataFrame:
-    g = load_gamelogs(seasons)
+    return from_gamelogs(load_gamelogs(seasons), asof)
+
+
+def from_gamelogs(g: pd.DataFrame, asof: dt.date | None = None) -> pd.DataFrame:
+    """Mesmo que build(), mas a partir de logs já carregados (o backtest reaproveita a leitura)."""
     if asof is not None:
         g = g[g["GAME_DATE"] <= pd.Timestamp(asof)]
     ps = aggregate(g)

@@ -258,3 +258,30 @@ Ao fim de cada etapa: resumir o que foi feito, o que foi decidido e o que ficou 
 
 **Em aberto:**
 - Se o backtest indicar que 1973-83 ajudam, testar os totais de temporada via `PlayerCareerStats`, que podem ser mais completos que os box scores.
+
+## 14. Resultado da Etapa 2 (2026-11-22), aguardando revisão do autor
+
+**Modelo** (`aging.py`, `project.py`):
+- Taxa por 36 de cada categoria: as 3 temporadas completas anteriores mais a corrente até a data, cada uma levada para a idade atual pela curva de idade, com média ponderada pelos minutos e regressão à média da liga.
+- Minutos por jogo: mesma lógica, com mais peso para a temporada corrente (o papel atual importa mais).
+- Fração de jogos: t2 e t3 avançam com uma transição que usa a idade, os jogos do ano e os **minutos por jogo**. Quem sai da liga conta como 0 jogos, que é a correção de sobrevivência.
+
+**Backtest** (`backtest.py`, resultados em `backtest/RESULTS.md`):
+- Projeções simuladas em 4 datas por temporada: pré-temporada, 22/nov, 15/jan e 1/mar.
+- Parâmetros ajustados nos alvos 2014-15 a 2018-19; resultado oficial medido nos alvos 2021-22 a 2025-26.
+- **O modelo vence o melhor baseline em todas as 7 categorias nos 3 horizontes.** O erro médio é 11,5% menor em t1, 16,7% em t2 e 14,1% em t3. Os baselines são última temporada, média de 3 temporadas e ritmo atual.
+
+**Decisões tomadas pelos dados:**
+- Treinar as curvas desde **1983-84**, porque foi melhor que 1996-97.
+- Sem dar peso maior às temporadas recentes no treino das curvas.
+- Pesos das temporadas passadas **1 / 0,4 / 0,2**: mais concentrados no ano mais recente que os 5/3/2 sugeridos.
+- Temporada corrente com peso alto: 4× nas taxas e 10× nos minutos, relativo à última temporada completa e já ponderado pelos minutos jogados.
+- Curva de minutos pelo delta puro. A transição linear foi testada e ficou pior.
+- Correção de sobrevivência mantida.
+
+**Viés encontrado e corrigido:** sem os minutos por jogo, o modelo previa 56% dos jogos em t3 para titulares com 34 minutos ou mais, que na realidade jogaram 72%. Com o termo de papel, a previsão ficou em 72,5%.
+
+**Em aberto:**
+- Reservas com menos de 20 minutos ainda têm os jogos superestimados em t2 e t3 (53% previsto contra 32% real em t3). O efeito no ranking é pequeno, porque ficam abaixo da reposição.
+- Os novatos sem temporada completa entram com os dados da temporada corrente e regressão forte, mas não foram avaliados no backtest, que cobre só veteranos.
+- FG% e FT% ainda não foram avaliados no backtest (ficam para a valoração, pelo método de impacto).

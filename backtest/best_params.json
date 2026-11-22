@@ -1,0 +1,22 @@
+{
+  "w_cur": 4.0,
+  "w_prev": [
+    1.0,
+    0.4,
+    0.2
+  ],
+  "w_cur_mpg": 10.0,
+  "k_mult": 0.5,
+  "k_mpg": 10.0,
+  "k_gfrac": 20.0,
+  "age_adjust_past": true,
+  "curves": {
+    "first_season": 1983,
+    "half_life": null,
+    "min_minutes": 250,
+    "survivor_fix": true,
+    "smooth": 2,
+    "gfrac_role": true,
+    "linear": false
+  }
+}
