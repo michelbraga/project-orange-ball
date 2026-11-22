@@ -1,0 +1,238 @@
+# Projeto: Ranking Dynasty de Fantasy NBA (v0)
+
+> Codinome: **Project Orange Ball** (nome do produto a definir). Este arquivo é a especificação do v0 e o contexto permanente para o Claude Code neste repositório.
+
+## 1. Objetivo do produto
+
+Um ranking de valor de jogadores da NBA para ligas de fantasy **dynasty de categorias**, que o usuário customiza para o formato da própria liga e para a estratégia do próprio time. Público inicial: jogadores brasileiros (site em português), começando por um painel de ~40 jogadores conhecidos do autor e pela comunidade do fantasygm.com.br.
+
+Diferenciais que o v0 precisa entregar:
+
+1. **Customização pelo formato da liga**: categorias usadas, número de times e tamanho de elenco.
+2. **Customização pela estratégia do time**: brigando pelo título, equilibrado ou reconstruindo. Isso muda o peso de cada temporada futura no valor.
+3. **Valor em % do teto salarial**: quanto do teto faz sentido gastar num jogador hoje, comparável entre ligas.
+4. **Camada de análise humana**: ajustes qualitativos do autor (troca de time, mudança de papel, lesão etc.) aplicados sobre o modelo, visíveis e explicados no site.
+
+O ranking é a **base de todo o conteúdo futuro** (sinais de buy low/sell high, análises, tags filtráveis). O v0 entrega só o ranking, mas os dados e o JSON já devem nascer preparados para isso (ver seção 12).
+
+Fora do escopo do v0: ligas de pontos, ligas não dynasty (redraft), newsletter, contas de usuário, monetização, integração automática com plataformas de fantasy.
+
+## 2. Princípios de trabalho
+
+- O autor é analista de dados sênior, mas não programa todos os dias. Explique decisões técnicas em linguagem clara, sem simplificar demais.
+- **Simplicidade antes de sofisticação.** Cada componente do modelo só entra se o backtest mostrar que ele melhora a previsão em relação a um baseline mais simples.
+- **Nada atualiza sozinho.** O modelo roda **uma vez por mês, manualmente**, com revisão humana antes de publicar.
+- Custo de infraestrutura: zero.
+- Tudo reprodutível: `make update` (ou equivalente) refaz o mês inteiro a partir dos dados.
+
+## 3. Arquitetura
+
+```
+repo/
+  CLAUDE.md
+  Makefile                  # atalhos: ingest, model, report, build, publish
+  pipeline/                 # Python
+    ingest.py               # baixa e guarda estatísticas
+    features.py             # monta a base jogador-temporada
+    aging.py                # curvas de idade aprendidas do histórico
+    project.py              # projeções 1 a 3 temporadas à frente
+    overlay.py              # aplica ajustes do analista
+    value.py                # z-scores, replacement level, % do teto (usado também no site)
+    report.py               # relatório mensal de mudanças
+    backtest.py             # validação do modelo contra temporadas passadas
+  data/
+    raw/                    # dados brutos por temporada (parquet), fora do git
+    processed/
+  overlays/
+    ajustes.yaml            # camada de análise do autor
+  snapshots/
+    AAAA-MM/
+      projections.json      # projeções publicadas naquele mês (nunca sobrescrever)
+      report.md             # relatório de mudanças daquele mês
+  site/                     # site estático (HTML + JS puro ou framework leve)
+    index.html
+    app.js
+    data/current.json       # cópia do snapshot publicado mais recente
+```
+
+- **Linguagem do pipeline:** Python 3.11+, pandas, `nba_api`, pyyaml.
+- **Execução:** local, no Mac do autor. Não usar GitHub Actions para baixar dados (o stats.nba.com costuma bloquear IPs de nuvem).
+- **Publicação:** GitHub Pages (ou Vercel), com deploy acionado por push na branch `main`. Nenhum cron.
+- **O site recalcula o ranking no navegador** a partir das projeções por categoria. O JSON publicado contém projeções, não valores finais, para a customização funcionar sem servidor.
+
+## 4. Dados
+
+### 4.1 Fonte
+
+`nba_api` (dados do stats.nba.com). Não usar scraping de Basketball-Reference nem de outros sites cujos termos proíbem isso.
+
+### 4.2 Escopo histórico
+
+Baixar **todo o histórico disponível**, guardar tudo e escolher no modelo qual período usar para treinar.
+
+- Endpoints por temporada (ex.: `LeagueDashPlayerStats`), começando em 1996-97. **Verificar** a disponibilidade real antes de assumir.
+- Temporadas anteriores, se necessário, via `PlayerCareerStats` por jogador. É lento: usar cache, intervalo entre requisições e retomada em caso de falha.
+- Atenção à disponibilidade por categoria: roubos e tocos só existem a partir de 1973-74, turnovers a partir de 1977-78 e bola de 3 a partir de 1979-80.
+- **Para treinar as curvas de idade, usar por padrão as temporadas a partir de 1996-97**, com peso maior nas mais recentes. O jogo mudou muito (volume de bolas de 3, ritmo), e eras antigas podem distorcer a projeção. Testar no backtest se incluir mais anos ajuda.
+
+### 4.3 Campos mínimos por jogador-temporada
+
+`player_id`, nome, temporada, idade, time(s), jogos (GP), jogos como titular (GS), minutos, PTS, REB, AST, STL, BLK, 3PM, TOV, FGM, FGA, FTM, FTA. Os arremessos e lances livres ficam guardados para ligas que usam percentuais, mesmo que a liga do autor não use.
+
+Dentro da temporada corrente, guardar também um recorte mensal (estatísticas acumuladas até a data do snapshot), para comparar projetado com realizado mais tarde.
+
+## 5. Modelo de projeção (v0)
+
+### 5.1 Unidade de projeção
+
+Projetar separadamente **taxa por 36 minutos** de cada categoria, **minutos por jogo** e **jogos na temporada**. O total projetado por jogo é a taxa vezes minutos dividido por 36. Separar taxa de volume é o que permite à camada de análise mexer só nos minutos quando um jogador vira titular ou reserva.
+
+### 5.2 Ponto de partida
+
+Média ponderada das últimas 3 temporadas (pesos sugeridos 5/3/2, ajustáveis), com regressão à média proporcional ao tamanho da amostra em minutos.
+
+### 5.3 Curvas de idade
+
+Método delta: para cada categoria, a variação média da taxa por 36 entre a temporada t e t+1, por idade, ponderada por minutos e calculada com o histórico. Fazer o mesmo para minutos e jogos. Suavizar as curvas (média móvel ou spline). Aplicar a curva para projetar t+1, t+2 e t+3.
+
+Melhoria candidata para depois do v0, só se o backtest justificar: projeção por jogadores comparáveis (k-vizinhos mais próximos por perfil estatístico e idade).
+
+### 5.4 Novatos e prospectos
+
+Sem histórico NBA, não entram no modelo automático. No v0 entram **apenas pela camada de análise**, com projeção informada pelo autor (ver seção 7).
+
+### 5.5 Backtest (obrigatório antes de publicar)
+
+- Simular projeções para temporadas passadas usando só dados disponíveis até então. Usar pelo menos as últimas 5 temporadas como teste.
+- Comparar o erro por categoria (MAE ponderado por minutos) com dois baselines: "próxima temporada = última temporada" e "média das 3 últimas sem curva de idade".
+- O modelo só vai para o site se vencer os baselines em t+1 e t+2 no **erro agregado**, podendo perder em no máximo 1 ou 2 categorias.
+- Corrigir o viés de sobrevivência do método delta (quem sai da liga some da curva) e medir o efeito no backtest. Registrar os resultados em `backtest/RESULTS.md`.
+
+## 6. Valoração (calculada no site, com a mesma lógica em `value.py`)
+
+### 6.1 Parâmetros do usuário
+
+| Parâmetro | Padrão | Observação |
+|---|---|---|
+| Categorias | PTS, REB, AST, STL, BLK, 3PM, TO | Seleção livre; FG% e FT% opcionais |
+| Peso por categoria | 1,0 cada | Permite estratégias de punt (peso 0) |
+| Número de times | 24 | Padrão = liga do autor |
+| Jogadores por elenco | 15 | Define a qualidade do reserva (disponibilidade) |
+| Titulares por rodada | 6 | Define a linha de reposição |
+| Estratégia | Equilibrado | Ver 6.3 |
+| Teto salarial | opcional | Ativa a coluna de % do teto |
+
+### 6.2 Valor por temporada
+
+1. Pool de jogadores relevantes = times × elenco (estatísticas de referência dos z-scores). O pool depende do ranking, então calcular de forma iterativa até estabilizar.
+2. Para cada categoria, z-score do total projetado por jogo em relação ao pool. TO entra com sinal invertido. Percentuais, se usados, entram pelo método de impacto (volume × diferença em relação à média do pool).
+3. Valor bruto = soma ponderada dos z-scores.
+4. **Disponibilidade:** valor efetivo = fração de jogos esperados × valor do jogador + fração de jogos perdidos × valor do reserva (nível de elenco, posição times × elenco + 1; a calibrar na Etapa 3).
+5. **Valor acima da reposição (VAR)** = valor efetivo menos o valor do jogador na posição **times × titulares + 1** (titulares são o que gera valor; o banco cobre ausências). Em ligas profundas, a reposição é baixa e jogadores marginais ganham valor. O modelo precisa refletir isso.
+
+### 6.3 Valor dynasty (horizonte)
+
+Valor dynasty = soma ponderada do VAR em t+1, t+2 e t+3, mais um termo pequeno de valor residual para jogadores jovens.
+
+| Estratégia | t+1 | t+2 | t+3 |
+|---|---|---|---|
+| Brigando pelo título | 0,70 | 0,20 | 0,10 |
+| Equilibrado | 0,45 | 0,30 | 0,25 |
+| Reconstruindo | 0,20 | 0,35 | 0,45 |
+
+Os pesos são editáveis num modo avançado. Um horizonte só com t+1 equivale, mais tarde, à versão redraft.
+
+### 6.4 % do teto salarial
+
+% do teto justo = VAR dynasty do jogador ÷ soma dos VAR dynasty **positivos** do pool × (número de times × 100% do teto). Expressar como % do teto de um time. Jogadores com VAR negativo valem o salário mínimo. Se o usuário informar o salário atual do jogador, mostrar a diferença (barato ou caro em relação ao valor).
+
+## 7. Camada de análise do autor (`overlays/ajustes.yaml`)
+
+Ajustes qualitativos aplicados **depois** da projeção estatística e **antes** da valoração. Cada ajuste é explícito, datado, com prazo de validade e explicado publicamente.
+
+```yaml
+- player_id: 1641705
+  nome: "Exemplo Jogador"
+  data: 2026-12-01
+  tipo: papel            # troca | papel | lesao | uso | prospecto | outro
+  efeito:
+    minutos_delta: +6    # minutos por jogo
+    jogos: null          # jogos esperados na temporada, se mudar
+    multiplicadores:     # opcional, por categoria (taxa por 36)
+      AST: 1.10
+  temporadas: [t1]       # quais temporadas futuras o ajuste afeta
+  expira_em: 2027-03-01  # depois disso, o ajuste é ignorado e aparece no relatório
+  confianca: media       # baixa | media | alta
+  nota_publica: "Virou titular após a troca do armador; deve ganhar volume de criação."
+```
+
+Para novatos e prospectos (`tipo: prospecto`), o ajuste informa diretamente a projeção por jogo de t+1 a t+3.
+
+Regras:
+- O site mostra, ao lado do jogador, que há um ajuste do analista, com a `nota_publica` e o valor antes e depois do ajuste.
+- O pipeline valida o arquivo (ids existentes, campos obrigatórios, ajustes vencidos) e falha com mensagem clara se algo estiver errado.
+- Os ajustes podem ser editados e publicados entre as atualizações mensais sem rodar o modelo inteiro (`make overlay publish`).
+
+## 8. Rotina mensal
+
+1. `make ingest`: baixa os dados até a data e atualiza o histórico.
+2. `make model`: recalcula as projeções. Ajustes ainda não aplicados.
+3. `make report`: gera `snapshots/AAAA-MM/report.md` para orientar a análise do autor, contendo:
+   - maiores altas e quedas de valor em relação ao mês anterior;
+   - jogadores que trocaram de time;
+   - mudanças de papel: variação de minutos acima de um limiar e mudança na proporção de jogos como titular;
+   - ajustes vencidos ou prestes a vencer;
+   - na fase 2, desvios entre projetado e realizado (seção 9).
+4. O autor revisa o relatório e edita `overlays/ajustes.yaml`.
+5. `make build`: aplica os ajustes, gera `projections.json` do snapshot e copia para `site/data/current.json`.
+6. Revisão local do site (`make preview`).
+7. Commit e push: o deploy publica.
+
+Snapshots publicados **nunca são sobrescritos**. Eles são a base para medir a qualidade do modelo e para a fase 2.
+
+## 9. Fase 2 (não implementar no v0, mas preparar os dados)
+
+**Sinais de buy low e sell high** a partir da diferença entre o projetado no snapshot e o realizado desde então:
+
+- comparar a taxa por 36 e os minutos realizados com os projetados, por categoria;
+- exigir amostra mínima (ex.: 300 minutos) e testar estatisticamente o desvio contra a variância esperada, para não confundir ruído com sinal;
+- separar desvio de **volume** (minutos, papel: tende a persistir) de desvio de **eficiência** (taxas como roubos e bola de 3: tende a regredir);
+- classificação sugerida: realizado bem acima do projetado com causa de eficiência = candidato a sell high; bem abaixo por eficiência com volume estável = candidato a buy low.
+
+O v0 só precisa guardar os snapshots mensais e o recorte mensal da temporada corrente (seção 4.3) para isso ser possível.
+
+## 10. Site (v0)
+
+- Português, responsivo, carregamento rápido, sem login.
+- Tela principal: tabela do ranking com nome, time, idade, valor dynasty, valor por temporada (t+1 a t+3), contribuição por categoria e % do teto (se ativado). Ordenável e com busca.
+- Painel de configuração da liga (seção 6.1), salvo no navegador com `localStorage` e tolerante a falhas.
+- Página do jogador: histórico, projeções e ajuste do analista, se houver.
+- Página "Como funciona": metodologia em linguagem simples e data do último snapshot.
+- Rodapé: fonte dos dados e aviso de que o site não é afiliado à NBA.
+
+## 11. Ordem de construção
+
+1. **Ingestão e histórico**, com verificação de cobertura por temporada e categoria.
+2. **Projeção e backtest.** Parar aqui e revisar os resultados com o autor antes de seguir.
+3. **Valoração** em Python, com testes unitários (z-scores, reposição, horizonte, % do teto).
+4. **Camada de análise e relatório mensal.**
+5. **Site** consumindo o JSON, com a mesma lógica de valoração em JS e testes que confirmem que o JS e o Python dão os mesmos resultados.
+6. **Publicação** no GitHub Pages.
+
+Ao fim de cada etapa: resumir o que foi feito, o que foi decidido e o que ficou em aberto.
+
+## 12. Decisões registradas (2026-11-22)
+
+**Horizonte.** Com a temporada em andamento, **t+1 = restante da temporada 2026-27**, t+2 = 2027-28, t+3 = 2028-29. As estatísticas de 2026-27 até a data entram no ponto de partida da projeção, com peso proporcional à amostra.
+
+**Formato da liga do autor.** 24 times, até 15 jogadores, 6 titulares. As rodadas acompanham a NBA: a rodada N usa o N-ésimo jogo de cada time, e só um jogo conta. É um confronto de categorias rodada a rodada, por isso o ranking usa **médias por jogo**. Volume semanal e streaming não entram no ranking. Times, elenco e titulares são parâmetros configuráveis.
+
+**Disponibilidade.** Projetar os jogos esperados de cada jogador a partir do histórico e descontar no valor (seção 6.2, passo 4).
+
+**Pool e análise.** O modelo projeta todos os jogadores. A análise do autor foca nas maiores variações: trocas de time, mudanças de papel e desvios fortes em relação à projeção e ao histórico.
+
+**Preparação para conteúdo futuro (não implementar no v0).** Cada jogador terá `tags` filtráveis, como `buy_low`, `sell_high`, `trocado`, `novo_titular` e `lesao`. Já no v0, o esquema de `projections.json` e de `ajustes.yaml` inclui um campo `tags: []`, e o site deve ignorar tags desconhecidas sem quebrar. Titularidade temporária por lesão é informação útil de conteúdo, mas não muda o ranking.
+
+**Ordem.** Seguir a seção 11 à risca, com o histórico completo.
+
+**Infraestrutura.** Repositório **privado** no GitHub; decidir na Etapa 6 entre Pages (exige repo público) e Vercel. Ambiente Python isolado com **uv** (Python 3.11+, versões travadas em `uv.lock`). `data/raw/` fica fora do git, porque pode ser recriado com `make ingest`; `data/processed/` e `snapshots/` são versionados.

@@ -1,0 +1,12 @@
+# Python / uv
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Dados brutos: recriados com `make ingest`
+data/raw/
+data/cache/
+
+# Sistema
+.DS_Store
