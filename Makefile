@@ -7,8 +7,10 @@ PY := $(UV) run python
 setup:      ## instala o ambiente Python travado em uv.lock
 	$(UV) sync
 
-ingest:     ## baixa estatísticas até hoje e atualiza o histórico
+ingest:     ## baixa estatísticas até hoje, monta a base jogador-temporada e o relatório de cobertura
 	$(PY) -m pipeline.ingest
+	$(PY) -m pipeline.features
+	$(PY) -m pipeline.coverage
 
 model:      ## recalcula projeções (sem ajustes do analista)
 	$(PY) -m pipeline.project

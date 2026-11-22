@@ -236,3 +236,25 @@ Ao fim de cada etapa: resumir o que foi feito, o que foi decidido e o que ficou 
 **Ordem.** Seguir a seção 11 à risca, com o histórico completo.
 
 **Infraestrutura.** Repositório **privado** no GitHub; decidir na Etapa 6 entre Pages (exige repo público) e Vercel. Ambiente Python isolado com **uv** (Python 3.11+, versões travadas em `uv.lock`). `data/raw/` fica fora do git, porque pode ser recriado com `make ingest`; `data/processed/` e `snapshots/` são versionados.
+
+## 13. Resultado da Etapa 1 (2026-11-22)
+
+**Fontes usadas (todas via `nba_api`):**
+- `LeagueGameLog`: todos os jogos de todos os jogadores, **desde 1946-47**. É a base de tudo.
+- `LeagueDashPlayerStats`: idade, e jogos como titular pelo filtro `Starters`. **Só desde 1996-97.**
+- `PlayerIndex`: posição, altura e draft, numa chamada só.
+- `CommonPlayerInfo`: data de nascimento, uma chamada por jogador.
+
+**Cobertura real** (detalhes em `data/processed/coverage.md`):
+- Antes de 1951-52 não há minutos, então esses anos não servem para taxas por 36.
+- Entre 1973-74 e 1982-83, roubos, tocos e turnovers só existem numa parte dos box scores (de 28% a 83% dos jogos). A taxa por 36 usa só os minutos dos jogos com a categoria registrada (colunas `{CAT}_min`).
+- **Dados completos em todas as categorias desde 1983-84.**
+- Jogos como titular (GS) existem só desde 1996-97.
+- Os totais da temporada 2025-26 batem 100% com os oficiais (GP, PTS, STL).
+
+**Decisões:**
+- A idade é a idade completa em 1º de fevereiro da temporada, calculada pela data de nascimento. Sem data de nascimento, usa a idade do `LeagueDashPlayerStats`.
+- Como os logs são jogo a jogo, `features.build(asof=data)` reconstrói qualquer recorte mensal de qualquer temporada. Isso cobre a seção 4.3 e permite fazer o backtest no meio da temporada, coerente com t+1 = restante da temporada.
+
+**Em aberto:**
+- Se o backtest indicar que 1973-83 ajudam, testar os totais de temporada via `PlayerCareerStats`, que podem ser mais completos que os box scores.
