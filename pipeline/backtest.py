@@ -41,6 +41,14 @@ from pipeline.project import Params, project
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "backtest"
 CATS7 = ["PTS", "REB", "AST", "STL", "BLK", "FG3M", "TOV"]
+SHOTS = ["FGM", "FGA", "FTM", "FTA"]
+PCTS = {"FG%": ("FG_PCT", "FGA"), "FT%": ("FT_PCT", "FTA")}   # coluna exibida: (percentual, tentativas que pesam)
+
+
+def _pcts(out: pd.DataFrame, df: pd.DataFrame) -> pd.DataFrame:
+    out["pg_FG_PCT"] = (df["FGM"] / df["FGA"].where(df["FGA"] > 0)).to_numpy()
+    out["pg_FT_PCT"] = (df["FTM"] / df["FTA"].where(df["FTA"] > 0)).to_numpy()
+    return out
 VALID = list(range(2014, 2019))
 TEST = list(range(2021, 2026))
 DATES = [("pre", 10, 1, 0), ("22/nov", 11, 22, 0), ("15/jan", 1, 15, 1), ("1/mar", 3, 1, 1)]
@@ -88,11 +96,12 @@ def baselines(hist: pd.DataFrame, S: int) -> dict[str, pd.DataFrame]:
         out = pd.DataFrame({f"pg_{c}": df[c] / df["gp"] for c in CATS7})
         out["mpg"] = df["min"] / df["gp"]
         out["gfrac"] = df["gp"] / df["season_games"]
+        out = _pcts(out, df)
         out.index = df["player_id"].to_numpy()
         return out
 
     last = past.sort_values("season_start").groupby("player_id").tail(1)
-    tot = past.groupby("player_id")[[*CATS7, "min", "gp", "season_games"]].sum().reset_index()
+    tot = past.groupby("player_id")[[*CATS7, *SHOTS, "min", "gp", "season_games"]].sum().reset_index()
     b = {"ultima": per_game(last), "media3": per_game(tot)}
     ritmo = per_game(cur) if len(cur) else b["ultima"].iloc[:0]
     b["ritmo"] = pd.concat([ritmo, b["ultima"][~b["ultima"].index.isin(ritmo.index)]])
@@ -107,6 +116,8 @@ def actuals(h: int, S: int, rest: pd.DataFrame) -> pd.DataFrame:
     out["mpg"] = (a["min"] / a["gp"]).to_numpy()
     out["gp"] = a["gp"].to_numpy()
     out["gfrac"] = (a["gp"] / a["season_games"]).to_numpy()
+    out = _pcts(out, a)
+    out["att_FGA"], out["att_FTA"] = a["FGA"].to_numpy(), a["FTA"].to_numpy()
     out.index = a["player_id"].to_numpy()
     return out
 
@@ -154,6 +165,7 @@ def evaluate(p: Params, targets: list[int], horizons=(1, 2, 3)) -> pd.DataFrame:
                     rids = sorted(set(rk) & set(cur.index) & set(act.index[act["min"] >= MIN_ACT[h]]))
                     pace = pd.DataFrame({f"pg_{c}": cur[c] / cur["gp"] for c in CATS7})
                     pace["mpg"] = cur["min"] / cur["gp"]
+                    pace = _pcts(pace, cur)
                     for name, m in {"modelo": proj, "ritmo": pace}.items():
                         e = _stat_errors(m, act, rids).assign(kind="rookie", top=False)
                         e["T"], e["h"], e["data"], e["metodo"] = T, h, label, name
@@ -169,7 +181,17 @@ def _stat_errors(m: pd.DataFrame, act: pd.DataFrame, ids: list) -> pd.DataFrame:
     e["e_mpg"] = (m.loc[ids, "mpg"] - act.loc[ids, "mpg"]).abs()
     e["s_mpg"] = m.loc[ids, "mpg"] - act.loc[ids, "mpg"]
     e["w_min"], e["w_gp"] = act.loc[ids, "min"], act.loc[ids, "gp"]
+    for lab, (col, att) in PCTS.items():
+        diff = (m.loc[ids, f"pg_{col}"] - act.loc[ids, f"pg_{col}"]) * 100      # pontos percentuais
+        ok = diff.notna()
+        e[f"e_{col}"], e[f"s_{col}"] = diff.abs().fillna(0), diff.fillna(0)
+        e[f"w_{att}"] = act.loc[ids, f"att_{att}"].where(ok, 0).fillna(0)
     return e
+
+
+def _pct_avg(d: pd.DataFrame, col: str, att: str, signed: bool = False) -> float:
+    w = d[f"w_{att}"]
+    return float(np.average(d[f"{'s' if signed else 'e'}_{col}"], weights=w)) if w.sum() > 0 else np.nan
 
 
 def bias(ev: pd.DataFrame, kind: str = "stat", top_only: bool = True) -> pd.DataFrame:
@@ -180,6 +202,7 @@ def bias(ev: pd.DataFrame, kind: str = "stat", top_only: bool = True) -> pd.Data
     out = []
     for (h, m), g in d.groupby(["h", "metodo"]):
         r = {"h": h, "metodo": m, **{c: np.average(g[f"s_{c}"], weights=g["w_min"]) for c in CATS7}}
+        r.update({lab: _pct_avg(g, col, att, signed=True) for lab, (col, att) in PCTS.items()})
         r["MPG"] = np.average(g["s_mpg"], weights=g["w_gp"])
         r["n"] = len(g)
         out.append(r)
@@ -199,6 +222,8 @@ def summarize(ev: pd.DataFrame, kind: str = "stat", top_only: bool = False) -> p
         r = {"h": h, "metodo": m}
         for c in CATS7:
             r[c] = np.average(s[f"e_{c}"], weights=s["w_min"])
+        for lab, (col, att) in PCTS.items():
+            r[lab] = _pct_avg(s, col, att)
         r["MPG"] = np.average(s["e_mpg"], weights=s["w_gp"])
         r["JOGOS"] = g["e_gfrac"].mean() if len(g) else np.nan
         r["n"] = s.player_id.size
@@ -282,7 +307,7 @@ def tune(p: Params, rounds: int = 2) -> tuple[Params, list[str]]:
 
 def fmt_table(s: pd.DataFrame, h: int) -> str:
     d = s.loc[h]
-    cols = [*CATS7, "MPG", "JOGOS"]
+    cols = [*CATS7, *PCTS, "MPG", "JOGOS"]
     base = [m for m in d.index if m != "modelo"]
     lines = ["| Método | " + " | ".join(cols) + " | n |", "|" + "---|" * (len(cols) + 2)]
     for m in ["modelo", *base]:
@@ -303,8 +328,11 @@ def verdict(s: pd.DataFrame, h: int) -> tuple[bool, str]:
     lost = [c for c, r in ratios.items() if r >= 1]
     agg = np.mean(list(ratios.values()))
     ok = agg < 1 and len(lost) <= 2
+    pct = {c: d.loc["modelo", c] / min(d.loc[b, c] for b in base) for c in PCTS}
+    pct_txt = "; ".join(f"{c}: {(1 - r) * 100:+.1f}%" for c, r in pct.items())
     return ok, (f"erro relativo ao melhor baseline, média das 7 categorias: {agg:.3f} "
-                f"({(1 - agg) * 100:+.1f}% de melhora); categorias perdidas: {', '.join(lost) or 'nenhuma'}")
+                f"({(1 - agg) * 100:+.1f}% de melhora); categorias perdidas: {', '.join(lost) or 'nenhuma'}; "
+                f"percentuais (fora do critério): {pct_txt}")
 
 
 def write_results(p: Params, log: list[str], s_valid: pd.DataFrame, s_test: pd.DataFrame, by_date: pd.DataFrame,
@@ -313,6 +341,7 @@ def write_results(p: Params, log: list[str], s_valid: pd.DataFrame, s_test: pd.D
     L = ["# Resultados do backtest", "",
          f"Gerado por `python -m pipeline.backtest` em {dt.date.today()}.", "",
          "Erro absoluto médio (MAE) do **total por jogo**, ponderado pelos minutos realizados. "
+         "FG% e FT% = erro em pontos percentuais, ponderado pelas tentativas realizadas. "
          "MPG = minutos por jogo. JOGOS = fração dos jogos da temporada disputados. "
          "✅/❌ = modelo melhor/pior que o melhor baseline naquela coluna.", "",
          "## Critério (seção 5.5)", "",
@@ -375,8 +404,8 @@ def bias_section(ev_new: pd.DataFrame, ev_old: pd.DataFrame) -> list[str]:
     for h in (1, 2, 3):
         if (h, "modelo") not in sr.index:
             continue
-        t = sr.loc[h][[*CATS7, "MPG", "n"]].copy()
-        t.loc["viés do modelo"] = [*br.loc[(h, "modelo"), [*CATS7, "MPG"]], np.nan]
+        t = sr.loc[h][[*CATS7, *PCTS, "MPG", "n"]].copy()
+        t.loc["viés do modelo"] = [*br.loc[(h, "modelo"), [*CATS7, *PCTS, "MPG"]], np.nan]
         L += [f"### t{h}", "", md_table(t.drop(columns="n"), "Método", "{:.2f}"), "",
               f"{int(sr.loc[(h, 'modelo'), 'n'])} projeções de novatos.", ""]
     return L

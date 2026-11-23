@@ -203,6 +203,9 @@ def project(history: pd.DataFrame, season_start: int, p: Params, curves: pd.Data
         prev_mpg, prev_gf = out["mpg"], out["gfrac"]
         for c in RATE_CATS:
             out[f"pg_{c}"] = out[f"r36_{c}"] * out["mpg"] / 36
+        # percentuais: razão das projeções de convertidos e tentados (cada um com regressão e curva próprias)
+        out["pg_FG_PCT"] = out["r36_FGM"] / out["r36_FGA"]
+        out["pg_FT_PCT"] = out["r36_FTM"] / out["r36_FTA"]
         rows.append(out)
     return pd.concat(rows).reset_index()
 
