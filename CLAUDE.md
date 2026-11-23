@@ -144,7 +144,7 @@ Os pesos são editáveis num modo avançado. Um horizonte só com t+1 equivale, 
 
 ### 6.4 % do teto salarial
 
-% do teto justo = VAR dynasty do jogador ÷ soma dos VAR dynasty **positivos** do pool × (número de times × 100% do teto). Expressar como % do teto de um time. Jogadores com VAR negativo valem o salário mínimo. Se o usuário informar o salário atual do jogador, mostrar a diferença (barato ou caro em relação ao valor).
+% do teto justo: o teto da liga (número de times × 100%) é repartido entre os **jogadores de elenco**, na proporção do valor dynasty acima do melhor jogador fora dos elencos (posição times × elenco + 1). Expressar como % do teto de um time, com **limite de 50%** e o excedente redistribuído. Quem fica abaixo dessa linha vale o salário mínimo. (Revisado em 2026-11-23: repartir só entre os titulares punha estrelas acima de 100% do teto.) Se o usuário informar o salário atual do jogador, mostrar a diferença (barato ou caro em relação ao valor).
 
 ## 7. Camada de análise do autor (`overlays/ajustes.yaml`)
 
@@ -340,3 +340,16 @@ Ao fim de cada etapa: resumir o que foi feito, o que foi decidido e o que ficou 
 - **% do teto acima de 100%:** pela fórmula, Wembanyama vale 102% do teto de um time. Ligas com contrato máximo precisam de um limite e de uma redistribuição do excedente.
 - **Disponibilidade em t1 de quem perdeu o começo da temporada:** Edwards, com só 135 minutos, aparece com 49% dos jogos restantes. Lesões passadas não deveriam reduzir t1 se o jogador já voltou.
 - **Especialistas em categoria** (Dyson Daniels em roubos, Clingan em tocos e rebotes) ficam no top 10. É o comportamento esperado dos z-scores em ligas de categorias, mas vale a checagem do autor.
+
+### 15.1 Revisão após o feedback do autor (2026-11-23)
+
+1. **% do teto:** nenhum jogador pode valer mais de 50% do teto de um time, porque isso inviabiliza montar um time em volta dele.
+   - Só limitar e redistribuir punha os 5 primeiros em 50%, apagando as diferenças entre eles.
+   - **Solução:** repartir o teto entre os 360 jogadores de elenco, pelo valor acima do 361º, já que o teto paga o elenco inteiro e não só os titulares. A ordem é a mesma do ranking.
+   - Resultado: Wembanyama 30%, top 10 entre 20% e 30%, 144º com 6,8%. O limite de 50% fica só como segurança.
+2. **Especialistas pesavam demais:** tocos e roubos têm distribuição com cauda longa (z de até 7,7 em tocos, contra ~3,9 nas outras categorias). Agora os z-scores além de ±2,5 valem a metade (`z_knee`, `z_slope`). Dyson Daniels caiu de 7º para 13º e Clingan de 8º para 14º.
+3. **Jovens beneficiados demais:** o valor residual caiu de 15% para 8% do VAR de t3. Boozer caiu de 10º para 16º e Acuff de 11º para 15º.
+4. **Disponibilidade no dynasty:** o valor usa uma **disponibilidade de vários anos** (`gfrac_dyn`), não a da temporada em andamento.
+   - A temporada atual pesa 0,5, as três anteriores pesam 1 / 0,8 / 0,6, e há regressão à média equivalente a 60 jogos.
+   - Uma lesão atual ou uma temporada de exceção mexe pouco no valor: Edwards subiu de 22º para 6º, Haliburton de 31º para 8º e Holmgren de 65º para 25º.
+   - A previsão de jogos do restante da temporada (`gfrac`) continua existindo e é a que o backtest avalia.

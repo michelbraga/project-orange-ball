@@ -48,6 +48,9 @@ class Params:
     blowout_adj: bool = True               # minutos "neutros de blowout" (taxa de blowouts do time → média da liga)
     blow_keep_t1: float = 0.5              # em t1, quanto da taxa de blowouts do próprio time se mantém (0 a 1)
     blow_keep_long: float = 0.0            # idem no ponto de partida de t2/t3
+    w_cur_gfrac_dyn: float = 0.5           # disponibilidade dynasty: peso da temporada em andamento (baixo)
+    w_prev_gfrac_dyn: tuple = (1.0, 0.8, 0.6)   # ...e das 3 completas anteriores (quase iguais: suaviza exceções)
+    k_gfrac_dyn: float = 60.0              # jogos fictícios de regressão à média da liga
     role_prior: bool = False               # regredir as taxas à média de quem tem papel parecido (faixa de minutos)
     curves: CurveConfig = field(default_factory=CurveConfig)
 
@@ -178,6 +181,15 @@ def _base(h: pd.DataFrame, lag: pd.Series, p: Params, curves: pd.DataFrame, adju
     return g
 
 
+def dynasty_gfrac(h: pd.DataFrame, lag: pd.Series, p: Params, means: dict) -> pd.Series:
+    """Disponibilidade de vários anos para o ranking dynasty: a temporada em andamento pesa pouco e as
+    anteriores quase igual, para que uma lesão recente ou uma temporada de exceção mexa pouco no valor."""
+    w = lag.map({0: p.w_cur_gfrac_dyn, 1: p.w_prev_gfrac_dyn[0], 2: p.w_prev_gfrac_dyn[1], 3: p.w_prev_gfrac_dyn[2]})
+    num = (w * h["gp"]).groupby(h.player_id).sum()
+    den = (w * h["season_games"]).groupby(h.player_id).sum()
+    return ((num + p.k_gfrac_dyn * means["gfrac"]) / (den + p.k_gfrac_dyn)).clip(0, 1)
+
+
 def project(history: pd.DataFrame, season_start: int, p: Params, curves: pd.DataFrame) -> pd.DataFrame:
     """history: jogador-temporadas com season_start <= season_start (a corrente pode ser parcial ou ausente)."""
     h = history[(history.season_start >= season_start - 3) & (history.season_start <= season_start)
@@ -213,8 +225,9 @@ def project(history: pd.DataFrame, season_start: int, p: Params, curves: pd.Data
     g["min_hist"] = h[lag > 0].groupby("player_id")["min"].sum().reindex(g.index, fill_value=0)
     g["novato"] = rookie.reindex(g.index, fill_value=False)
 
+    gdyn = dynasty_gfrac(h, lag, p, means).reindex(g.index)
     rows = []
-    prev_mpg, prev_gf = gl["mpg"], gl["gfrac"]
+    prev_mpg, prev_gf, prev_dyn = gl["mpg"], gl["gfrac"], gdyn
     for t in (1, 2, 3):
         b = g if t == 1 else gl      # t2 e t3 partem do ponto de partida "de longo prazo"
         out = g[["nome", "time_atual", "idade", "min_cur", "min_hist", "novato"]].copy()
@@ -230,14 +243,17 @@ def project(history: pd.DataFrame, season_start: int, p: Params, curves: pd.Data
         if p.curves.gfrac_role and t > 1:
             ai = (a0 + t - 2).clip(AGES[0], AGES[-1]).astype(int)
             c = curves.reindex(ai)
-            gf = (c["alpha_gfrac_r"].to_numpy() + c["beta_gfrac_r"].to_numpy() * prev_gf
-                  + c["gamma_gfrac_r"].to_numpy() * prev_mpg)
-            out["gfrac"] = gf.where(known, prev_gf).clip(0, 1)
+            step = lambda x: (c["alpha_gfrac_r"].to_numpy() + c["beta_gfrac_r"].to_numpy() * x
+                              + c["gamma_gfrac_r"].to_numpy() * prev_mpg)
+            out["gfrac"] = step(prev_gf).where(known, prev_gf).clip(0, 1)
+            out["gfrac_dyn"] = step(prev_dyn).where(known, prev_dyn).clip(0, 1)
         elif not p.curves.gfrac_role:
             out["gfrac"] = _advance(curves, "gfrac", b["gfrac"], a0, yrs, "delta").clip(0, 1)
         else:
             out["gfrac"] = g["gfrac"]
-        prev_mpg, prev_gf = out["mpg"], out["gfrac"]
+        if "gfrac_dyn" not in out:
+            out["gfrac_dyn"] = gdyn if t == 1 else out["gfrac"]
+        prev_mpg, prev_gf, prev_dyn = out["mpg"], out["gfrac"], out["gfrac_dyn"]
         for c in RATE_CATS:
             out[f"pg_{c}"] = out[f"r36_{c}"] * out["mpg"] / 36
         # percentuais: razão das projeções de convertidos e tentados (cada um com regressão e curva próprias)

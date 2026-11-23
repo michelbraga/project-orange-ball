@@ -7,7 +7,8 @@ Por temporada (horizonte):
   2. z-score de cada categoria em relação ao pool. TOV entra com sinal invertido. FG% e FT%, se usados,
      entram pelo método de impacto: tentativas por jogo × (percentual − percentual do pool).
   3. Valor bruto = soma ponderada dos z-scores (peso 0 = punt).
-  4. Disponibilidade: valor efetivo = % de jogos × valor bruto + (1 − % de jogos) × valor do reserva.
+  2b. z-scores além de ±2,5 valem a metade (amortece especialistas de cauda longa, como tocos e roubos).
+  4. Disponibilidade (média de vários anos, não a da temporada em andamento): valor efetivo = % de jogos × valor bruto + (1 − % de jogos) × valor do reserva.
      Reserva = o jogador na posição times × elenco + 1 (o melhor que sobra fora dos elencos).
      O valor efetivo nunca fica abaixo do reserva: um jogador pior que ele seria simplesmente trocado.
   5. VAR (valor acima da reposição) = valor efetivo − valor efetivo do jogador na posição times × titulares + 1.
@@ -16,8 +17,11 @@ Por temporada (horizonte):
 Valor dynasty = soma ponderada do VAR em t1, t2 e t3 pelos pesos da estratégia, mais um termo pequeno
 de valor residual para jovens (o que ainda devem render depois de t3).
 
-% do teto justo = VAR dynasty ÷ soma dos VAR dynasty positivos × (times × 100%), em % do teto de um time.
-Quem tem VAR dynasty ≤ 0 vale o salário mínimo da liga (`min_salary_pct`).
+% do teto justo: o teto da liga (times × 100%) é repartido entre os jogadores de elenco, na proporção do valor
+dynasty acima do 361º jogador (o melhor fora dos elencos), em % do teto de um time. A spec original repartia só
+entre os titulares (VAR acima do 145º), o que punha estrelas acima de 100% do teto (`cap_basis="titulares"`).
+Quem não tem valor acima do 361º vale o salário mínimo da liga (`min_salary_pct`). Ninguém passa de `max_salary_pct`
+(50% por padrão): o excedente é redistribuído entre os demais na mesma proporção.
 """
 from __future__ import annotations
 
@@ -51,15 +55,45 @@ class League:
     starters: int = 6
     strategy: str = "equilibrado"
     horizon_weights: tuple | None = None             # sobrepõe a estratégia (modo avançado)
-    residual_weight: float = 0.15                    # valor residual: fração do VAR de t3 para jovens
+    residual_weight: float = 0.08                    # valor residual: fração do VAR de t3 para jovens
     residual_age: float = 26.0                       # idade em t3 a partir da qual o residual some
     min_salary_pct: float = 0.0                      # salário mínimo, em % do teto de um time
+    cap_basis: str = "elenco"                        # % do teto: valor acima do 361º ("elenco") ou do 145º ("titulares")
+    max_salary_pct: float = 50.0                     # nenhum jogador vale mais que isso do teto de um time
+    z_knee: float = 2.5                              # a partir daqui, cada z-score extra vale menos...
+    z_slope: float = 0.5                             # ...só esta fração (amortece especialistas de cauda longa)
+    dynasty_availability: bool = True                # usar a disponibilidade de vários anos (gfrac_dyn)
 
     def w(self, c: str) -> float:
         return float(self.weights.get(c, 1.0))
 
     def hweights(self) -> tuple:
         return self.horizon_weights or STRATEGIES[self.strategy]
+
+
+def soften(z: pd.DataFrame, knee: float, slope: float) -> pd.DataFrame:
+    """Comprime os z-scores além de ±knee: z' = knee + slope·(z − knee). Uma categoria de cauda longa
+    (tocos, roubos) não deve valer o dobro das outras só porque sua distribuição é mais esticada."""
+    a = z.abs()
+    return np.sign(z) * np.where(a > knee, knee + slope * (a - knee), a)
+
+
+def cap_shares(pos: pd.Series, total: float, cap: float) -> pd.Series:
+    """Reparte `total` proporcionalmente a `pos`, sem que ninguém passe de `cap`; o excedente vai para os demais."""
+    share = pd.Series(0.0, index=pos.index)
+    free = pos > 0
+    remaining = total
+    while free.any():
+        s = pos[free] / pos[free].sum() * remaining
+        over = s > cap
+        if not over.any():
+            share[free] = s
+            break
+        idx = s[over].index
+        share[idx] = cap
+        remaining -= cap * len(idx)
+        free[idx] = False
+    return share
 
 
 def category_z(df: pd.DataFrame, pool: pd.Index, cats: tuple) -> pd.DataFrame:
@@ -87,10 +121,12 @@ def season_value(df: pd.DataFrame, lg: League, iterations: int = 10) -> pd.DataF
     n_pool = lg.teams * lg.roster
     n_start = lg.teams * lg.starters
     # pool inicial: quem mais joga minutos efetivos
-    order = (df["mpg"] * df["gfrac"]).sort_values(ascending=False).index
+    order = df["mpg"].sort_values(ascending=False).index
     pool = order[:n_pool]
+    avail = df["gfrac_dyn"] if lg.dynasty_availability and "gfrac_dyn" in df else df["gfrac"]
     for _ in range(iterations):
-        z = category_z(df, pool, lg.categories)
+        z = soften(category_z(df, pool, lg.categories), lg.z_knee, lg.z_slope)
+        z = pd.DataFrame(z, index=df.index, columns=list(lg.categories))
         raw = sum(lg.w(c) * z[c] for c in lg.categories)
         new_pool = raw.sort_values(ascending=False).index[:n_pool]
         if set(new_pool) == set(pool):
@@ -98,7 +134,7 @@ def season_value(df: pd.DataFrame, lg: League, iterations: int = 10) -> pd.DataF
         pool = new_pool
     ranked = raw.sort_values(ascending=False)
     reserve = ranked.iloc[n_pool] if len(ranked) > n_pool else ranked.iloc[-1]
-    eff = df["gfrac"] * raw + (1 - df["gfrac"]) * reserve
+    eff = avail * raw + (1 - avail) * reserve
     eff = eff.clip(lower=reserve)
     eff_ranked = eff.sort_values(ascending=False)
     repl = eff_ranked.iloc[n_start] if len(eff_ranked) > n_start else eff_ranked.iloc[-1]
@@ -106,6 +142,7 @@ def season_value(df: pd.DataFrame, lg: League, iterations: int = 10) -> pd.DataF
     out["valor_bruto"] = raw
     out["valor_efetivo"] = eff
     out["var"] = eff - repl
+    out["acima_elenco"] = eff - reserve          # valor acima do melhor jogador fora dos elencos
     out["reserva"], out["reposicao"] = reserve, repl
     return out
 
@@ -122,13 +159,21 @@ def dynasty(proj: pd.DataFrame, lg: League) -> pd.DataFrame:
     out = t1[["nome", "time_atual", "idade"]].copy()
     for t in ("t1", "t2", "t3"):
         out[f"var_{t}"] = seasons[t]["var"]
+        out[f"elenco_{t}"] = seasons[t]["acima_elenco"]
     young = ((lg.residual_age - t3["idade_h"].astype(float)) / 4).clip(0, 1).fillna(0)
     out["residual"] = lg.residual_weight * out["var_t3"].clip(lower=0) * young
     out["valor_dynasty"] = sum(w * out[f"var_{t}"] for w, t in zip(hw, ("t1", "t2", "t3"))) + out["residual"]
     for c in lg.categories:
         out[f"contrib_{c}"] = lg.w(c) * seasons["t1"][f"z_{c}"]
-    pos = out["valor_dynasty"].clip(lower=0)
-    out["pct_teto"] = np.where(pos > 0, pos / pos.sum() * lg.teams * 100, lg.min_salary_pct)
+    if lg.cap_basis == "elenco":
+        # o teto de cada time paga os 15 do elenco, não só os titulares: reparte pelo valor acima do 361º.
+        # A ordem é a mesma do valor dynasty (as duas medidas diferem por uma constante em cada temporada).
+        basis = sum(w * out[f"elenco_{t}"] for w, t in zip(hw, ("t1", "t2", "t3"))) + out["residual"]
+    else:
+        basis = out["valor_dynasty"]
+    pos = basis.clip(lower=0)
+    out["pct_teto"] = np.where(pos > 0, cap_shares(pos, lg.teams * 100, lg.max_salary_pct), lg.min_salary_pct)
+    out = out.drop(columns=[f"elenco_{t}" for t in ("t1", "t2", "t3")])
     out = out.sort_values("valor_dynasty", ascending=False)
     out.insert(0, "rank", range(1, len(out) + 1))
     return out

@@ -78,9 +78,10 @@ def test_dynasty_uses_strategy_weights_and_cap_shares_sum_to_league_cap():
     w = (0.70, 0.20, 0.10)
     expected = w[0] * r["var_t1"] + w[1] * r["var_t2"] + w[2] * r["var_t3"]
     assert np.allclose(r["valor_dynasty"], expected)
-    pos = r["valor_dynasty"] > 0
-    assert r.loc[pos, "pct_teto"].sum() == pytest.approx(lg.teams * 100)
-    assert (r.loc[~pos, "pct_teto"] == lg.min_salary_pct).all()
+    assert r["pct_teto"].sum() == pytest.approx(lg.teams * 100)
+    assert r["pct_teto"].max() <= lg.max_salary_pct + 1e-9
+    paid = r[r.pct_teto > lg.min_salary_pct]
+    assert paid["pct_teto"].is_monotonic_decreasing      # mesma ordem do valor dynasty
     assert r["rank"].tolist() == list(range(1, len(r) + 1))
 
 
@@ -92,3 +93,20 @@ def test_residual_value_only_for_young_players():
     assert (r.drop(index=0)["residual"] == 0).all()
     if r.loc[0, "var_t3"] > 0:
         assert r.loc[0, "residual"] > 0
+
+
+def test_cap_shares_never_exceeds_cap_and_keeps_total():
+    from pipeline.value import cap_shares
+    pos = pd.Series([100.0, 10, 10, 10, 10])
+    s = cap_shares(pos, total=200, cap=50)
+    assert s.max() <= 50 + 1e-9
+    assert s.sum() == pytest.approx(200)
+    assert s.iloc[0] == pytest.approx(50)
+    assert s.iloc[1:].tolist() == pytest.approx([37.5] * 4)
+
+
+def test_soften_compresses_only_beyond_the_knee():
+    from pipeline.value import soften
+    z = pd.DataFrame({"BLK": [1.0, 2.5, 7.5, -4.5]})
+    out = pd.DataFrame(soften(z, 2.5, 0.5), columns=["BLK"])["BLK"].tolist()
+    assert out == pytest.approx([1.0, 2.5, 5.0, -3.5])
