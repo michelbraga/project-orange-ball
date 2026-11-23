@@ -7,7 +7,7 @@ Por temporada (horizonte):
   2. z-score de cada categoria em relação ao pool. TOV entra com sinal invertido. FG% e FT%, se usados,
      entram pelo método de impacto: tentativas por jogo × (percentual − percentual do pool).
   3. Valor bruto = soma ponderada dos z-scores (peso 0 = punt).
-  2b. z-scores além de ±2,5 valem a metade (amortece especialistas de cauda longa, como tocos e roubos).
+  2b. z-scores além de ±2 valem 40% (amortece especialistas de cauda longa, como tocos e roubos).
   4. Disponibilidade (média de vários anos, não a da temporada em andamento): valor efetivo = % de jogos × valor bruto + (1 − % de jogos) × valor do reserva.
      Reserva = o jogador na posição times × elenco + 1 (o melhor que sobra fora dos elencos).
      O valor efetivo nunca fica abaixo do reserva: um jogador pior que ele seria simplesmente trocado.
@@ -55,13 +55,13 @@ class League:
     starters: int = 6
     strategy: str = "equilibrado"
     horizon_weights: tuple | None = None             # sobrepõe a estratégia (modo avançado)
-    residual_weight: float = 0.08                    # valor residual: fração do VAR de t3 para jovens
+    residual_weight: float = 0.04                    # valor residual: fração do VAR de t3 para jovens
     residual_age: float = 26.0                       # idade em t3 a partir da qual o residual some
     min_salary_pct: float = 0.0                      # salário mínimo, em % do teto de um time
     cap_basis: str = "elenco"                        # % do teto: valor acima do 361º ("elenco") ou do 145º ("titulares")
     max_salary_pct: float = 50.0                     # nenhum jogador vale mais que isso do teto de um time
-    z_knee: float = 2.5                              # a partir daqui, cada z-score extra vale menos...
-    z_slope: float = 0.5                             # ...só esta fração (amortece especialistas de cauda longa)
+    z_knee: float = 2.0                              # a partir daqui, cada z-score extra vale menos...
+    z_slope: float = 0.4                             # ...só esta fração (amortece especialistas de cauda longa)
     dynasty_availability: bool = True                # usar a disponibilidade de vários anos (gfrac_dyn)
 
     def w(self, c: str) -> float:

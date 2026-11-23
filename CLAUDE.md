@@ -353,3 +353,15 @@ Ao fim de cada etapa: resumir o que foi feito, o que foi decidido e o que ficou 
    - A temporada atual pesa 0,5, as três anteriores pesam 1 / 0,8 / 0,6, e há regressão à média equivalente a 60 jogos.
    - Uma lesão atual ou uma temporada de exceção mexe pouco no valor: Edwards subiu de 22º para 6º, Haliburton de 31º para 8º e Holmgren de 65º para 25º.
    - A previsão de jogos do restante da temporada (`gfrac`) continua existindo e é a que o backtest avalia.
+
+### 15.2 Segundo ajuste (2026-11-23)
+
+O autor achou que especialistas e jovens ainda eram favorecidos.
+- **Amortecimento:** z-scores além de **±2,0** passam a valer **40%** (antes: além de ±2,5, valiam 50%).
+- **Valor residual:** caiu para **4%** do VAR de t3 (antes 8%).
+
+Efeito no ranking:
+- Daniels foi de 13º para 16º, Clingan de 14º para 20º, Acuff de 15º para 19º, Sarr de 23º para 27º, Kessler de 76º para 87º.
+- Boozer subiu de 16º para 13º: o perfil dele é equilibrado, e o amortecimento tirou valor de quem estava à frente.
+- **O que ainda favorece os jovens é o crescimento projetado em t2 e t3** (curvas de idade), não o residual. O backtest não indica que esse crescimento esteja exagerado: os novatos foram até subestimados.
+- **As alavancas que sobram:** os pesos da estratégia (equilibrado = 0,45 / 0,30 / 0,25) ou um desconto de incerteza nas projeções de longo prazo de quem tem pouco histórico.
