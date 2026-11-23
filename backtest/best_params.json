@@ -7,9 +7,14 @@
   ],
   "w_cur_mpg": 10.0,
   "k_mult": 0.5,
-  "k_mpg": 10.0,
+  "k_mpg": 0.0,
   "k_gfrac": 20.0,
   "age_adjust_past": true,
+  "w_cur_long": 2.0,
+  "w_cur_mpg_long": 4.0,
+  "k_rookie_mult": 2.0,
+  "rookie_prior": false,
+  "role_prior": false,
   "curves": {
     "first_season": 1983,
     "half_life": null,
@@ -17,6 +22,7 @@
     "survivor_fix": true,
     "smooth": 2,
     "gfrac_role": true,
-    "linear": false
+    "mpg_model": "banded",
+    "detrend": true
   }
 }

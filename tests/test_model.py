@@ -15,6 +15,8 @@ def flat_curves(ratio=1.0, alpha=0.0, beta=1.0):
         c[f"alpha_{n}"] = alpha
         c[f"beta_{n}"] = beta
     c["alpha_gfrac_r"], c["beta_gfrac_r"], c["gamma_gfrac_r"] = alpha, beta, 0.0
+    for b in range(5):
+        c[f"d_mpg_b{b}"] = 0.0
     return c
 
 
@@ -28,7 +30,7 @@ def test_age_factor_multiplies_each_year():
 
 def test_advance_linear_transition():
     c = flat_curves(alpha=2.0, beta=0.5)
-    x = _advance(c, "mpg", pd.Series([30.0, 30.0]), pd.Series([25.0, 25.0]), pd.Series([1, 2]), linear=True)
+    x = _advance(c, "mpg", pd.Series([30.0, 30.0]), pd.Series([25.0, 25.0]), pd.Series([1, 2]), "linear")
     assert x.tolist() == pytest.approx([17.0, 10.5])   # 2 + 0.5*30 ; 2 + 0.5*17
 
 
@@ -61,3 +63,20 @@ def test_project_regresses_small_samples_toward_mean():
     out = project(hist, 2023, Params(), flat_curves()).set_index(["player_id", "horizonte"])
     # 20 minutos com 5 roubos/36 não podem virar projeção de 5: a regressão puxa para a média da liga
     assert out.loc[(2, "t1"), "r36_STL"] < 2.0
+
+
+def test_advance_banded_uses_band_of_current_minutes():
+    c = flat_curves()
+    c.loc[22, "d_mpg_b0"] = 5.0    # reserva (< 16 min) aos 22
+    c.loc[22, "d_mpg_b4"] = -1.0   # 33+ min aos 22
+    x = _advance(c, "mpg", pd.Series([10.0, 36.0]), pd.Series([22.0, 22.0]), pd.Series([1, 1]), "banded")
+    assert x.tolist() == pytest.approx([15.0, 35.0])
+
+
+def test_rookie_regresses_more():
+    hist = pd.DataFrame([_season(1, 2022, 25, per36={"PTS": 15.0}),
+                         _season(2, 2023, 20, gp=10, mpg=30, per36={"PTS": 30.0})])
+    base = project(hist, 2023, Params(), flat_curves()).set_index(["player_id", "horizonte"])
+    strong = project(hist, 2023, Params(k_rookie_mult=4.0), flat_curves()).set_index(["player_id", "horizonte"])
+    assert base.loc[(2, "t1"), "novato"]
+    assert strong.loc[(2, "t1"), "r36_PTS"] < base.loc[(2, "t1"), "r36_PTS"] < 30.0

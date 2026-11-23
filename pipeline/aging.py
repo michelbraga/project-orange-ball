@@ -12,6 +12,14 @@ fração 0 em t+1. Na prática, a curva de jogos passa a embutir a chance de o j
 que é exatamente o risco que importa no dynasty. As curvas de taxa e minutos continuam condicionais
 a o jogador estar jogando.
 
+Tendência da liga (`detrend=True`): a liga mudou muito com o tempo (as bolas de 3 por 36 minutos quase
+triplicaram desde 2000). Sem correção, o método delta confunde essa tendência com "melhorar com a idade".
+Por isso cada taxa é dividida pela média da liga naquela temporada antes de formar a razão: a curva mede
+só o efeito da idade, e a projeção assume o ambiente de liga atual.
+
+Minutos por faixa (`mpg_model="banded"`): o delta de minutos é calculado separadamente por faixa de minutos
+por jogo, porque quem já joga 36 minutos não tem como ganhar os +2 por ano de um reserva jovem.
+
 Suavização: média ponderada com núcleo triangular de ± `smooth` anos de idade. Fora da faixa com dados
 suficientes, a curva fica constante no valor da borda.
 """
@@ -34,7 +42,11 @@ class CurveConfig:
     survivor_fix: bool = True
     smooth: int = 2
     gfrac_role: bool = True         # jogos: transição que também usa os minutos por jogo (papel)
-    linear: bool = False            # minutos e jogos: transição linear (True) ou delta puro (False); backtest: delta
+    mpg_model: str = "banded"       # minutos: "delta" (uma curva), "linear" (alpha + beta·mpg) ou "banded" (delta por faixa)
+    detrend: bool = True            # tirar a tendência da liga das curvas de taxa
+
+
+MPG_BANDS = [0, 16, 22, 28, 33, 99]   # faixas de minutos por jogo da curva "banded"
 
 
 MIN_SUPPORT = 20_000  # soma mínima de pesos (≈ minutos) por idade, já suavizada, para confiar na curva
@@ -70,14 +82,23 @@ def fit_curves(ps: pd.DataFrame, last_season_start: int, cfg: CurveConfig = Curv
     age = p["idade"].round().clip(AGES[0], AGES[-1]).astype(int)
 
     out = {}
+    rot = d[d["min"] >= 500]
     for c in RATE_CATS:
         ok = both & (p[f"{c}_min"] >= cfg.min_minutes / 2) & (p[f"{c}_min_n"] >= cfg.min_minutes / 2)
         r0 = 36 * p[c] / p[f"{c}_min"]
         r1 = 36 * p[f"{c}_n"] / p[f"{c}_min_n"]
+        if cfg.detrend:
+            lg = rot.groupby("season_start")[c].sum() / rot.groupby("season_start")[f"{c}_min"].sum() * 36
+            r0 = r0 / p.season_start.map(lg).to_numpy()
+            r1 = r1 / (p.season_start + 1).map(lg).to_numpy()
         ww = (w * h).where(ok, 0.0).fillna(0.0)
         out[f"ratio_{c}"] = _kernel_smooth(age, (ww * r1).fillna(0), (ww * r0).fillna(0), cfg.smooth, ww)
     ww = (w * h).where(both, 0.0).fillna(0.0)
     _transition(out, "mpg", age, p["mpg"], p["mpg_n"], ww, cfg.smooth)
+    band = pd.cut(p["mpg"], MPG_BANDS, labels=False, right=False)
+    for b in range(len(MPG_BANDS) - 1):
+        wb = ww.where(band == b, 0.0)
+        out[f"d_mpg_b{b}"] = _kernel_smooth(age, (wb * (p["mpg_n"] - p["mpg"])).fillna(0), wb, cfg.smooth, wb * 4)
 
     if cfg.survivor_fix:
         g1 = p["gfrac_n"].fillna(0.0)

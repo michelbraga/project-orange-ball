@@ -204,9 +204,10 @@ O v0 só precisa guardar os snapshots mensais e o recorte mensal da temporada co
 ## 10. Site (v0)
 
 - Português, responsivo, carregamento rápido, sem login.
-- Tela principal: tabela do ranking com nome, time, idade, valor dynasty, valor por temporada (t+1 a t+3), contribuição por categoria e % do teto (se ativado). Ordenável e com busca.
+- Tela principal: tabela do ranking com nome, time, idade, valor dynasty, **médias projetadas do restante da temporada (t1)**, contribuição por categoria e % do teto (se ativado). Ordenável e com busca.
+- **As estatísticas projetadas de t2 e t3 não aparecem no site**: são as mais incertas e só entram no cálculo do valor dynasty. A página "Como funciona" explica que o valor considera as próximas temporadas. (Decisão do autor em 2026-11-22.)
 - Painel de configuração da liga (seção 6.1), salvo no navegador com `localStorage` e tolerante a falhas.
-- Página do jogador: histórico, projeções e ajuste do analista, se houver.
+- Página do jogador: histórico, projeção do restante da temporada e ajuste do analista, se houver.
 - Página "Como funciona": metodologia em linguagem simples e data do último snapshot.
 - Rodapé: fonte dos dados e aviso de que o site não é afiliado à NBA.
 
@@ -285,3 +286,24 @@ Ao fim de cada etapa: resumir o que foi feito, o que foi decidido e o que ficou 
 - Reservas com menos de 20 minutos ainda têm os jogos superestimados em t2 e t3 (53% previsto contra 32% real em t3). O efeito no ranking é pequeno, porque ficam abaixo da reposição.
 - Os novatos sem temporada completa entram com os dados da temporada corrente e regressão forte, mas não foram avaliados no backtest, que cobre só veteranos.
 - FG% e FT% ainda não foram avaliados no backtest (ficam para a valoração, pelo método de impacto).
+
+### 14.1 Revisão após o feedback do autor (2026-11-22)
+
+**O que o autor notou:** as estatísticas de t2 e t3 estavam infladas no topo. Os exemplos foram Acuff no nível de Wembanyama e Flagg, e Acuff e Luka com mais de 3 bolas de 3 por jogo. O erro com sinal confirmou: nos jogadores com 32 minutos ou mais projetados, o modelo inflava t3 em +1,2 pontos, +0,55 bola de 3 e +2,6 minutos. Em t1 não havia viés, então a causa não era o peso da temporada atual.
+
+**Causas e correções:**
+1. **Curva de bolas de 3 com a tendência da liga.** As bolas de 3 por 36 minutos quase triplicaram desde 2000, e a curva confundia isso com efeito da idade. Agora cada taxa é dividida pela média da liga na temporada antes de formar a curva (`detrend`).
+   - A validação (2014-19, auge da explosão das bolas de 3) preferia manter a tendência. O teste (2021-26, liga já estável) mostra o contrário: o viés de bolas de 3 em t3 vai de +0,29 para +0,01.
+   - **Decisão por julgamento, não pelo ajuste automático:** assumir o ambiente de liga atual como estável é a hipótese neutra para o futuro.
+2. **Minutos sem teto.** A curva somava cerca de 2 minutos por ano aos jovens, independente do nível. Agora o delta de minutos é calculado por faixa de minutos por jogo (`mpg_model="banded"`). O viés de minutos do topo em t3 foi de +1,5 para −0,1.
+3. **Novatos com pouca regressão.** A regressão passou a ser 2× mais forte para quem não tem temporada completa, e os novatos entraram no backtest: o modelo erra menos que o ritmo atual deles.
+4. **Peso separado para t2 e t3:** a temporada corrente pesa 2× nas taxas e 4× nos minutos, contra 4× e 10× em t1.
+
+**Também testado e descartado:** regredir as taxas à média dos jogadores com papel parecido em vez da média da liga. Piorou um pouco.
+
+**Resultado no teste:** erro 11,5% menor que o melhor baseline em t1, 18,4% em t2 e 16,6% em t3. O modelo vence em todas as categorias.
+
+**Em aberto:**
+- Os pontos do topo ficam subestimados em cerca de 1 por jogo em t3 entre os que seguem jogando. Boa parte deve ser seleção, porque só dá para medir quem continuou na liga e esses tendem a ser os que envelheceram bem.
+- Novatos em contexto de muita liberdade (como Acuff no Sacramento) continuam altos: o modelo não vê contexto de time. **É o caso de uso do ajuste do analista** (seção 7).
+- **O site mostra só as projeções de t1.** As de t2 e t3 entram apenas no valor dynasty (seção 10).

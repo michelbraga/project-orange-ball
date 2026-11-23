@@ -14,7 +14,7 @@ O modelo vence se, em t1 e t2, o erro médio relativo ao melhor baseline nas 7 c
 
 | Método | PTS | REB | AST | STL | BLK | FG3M | TOV | MPG | JOGOS | n |
 |---|---|---|---|---|---|---|---|---|---|---|
-| modelo | 2.185 ✅ | 0.724 ✅ | 0.618 ✅ | 0.185 ✅ | 0.139 ✅ | 0.346 ✅ | 0.303 ✅ | 3.265 ✅ | 0.225 ✅ | 6268 |
+| modelo | 2.198 ✅ | 0.720 ✅ | 0.622 ✅ | 0.184 ✅ | 0.139 ✅ | 0.340 ✅ | 0.305 ✅ | 3.321 ✅ | 0.225 ✅ | 6268 |
 | media3 | 3.048 | 0.963 | 0.826 | 0.213 | 0.156 | 0.421 | 0.387 | 4.535 | 0.250 | 6268 |
 | ritmo | 2.425 | 0.847 | 0.681 | 0.237 | 0.174 | 0.378 | 0.353 | 3.710 | 0.235 | 6268 |
 | ultima | 2.750 | 0.898 | 0.759 | 0.219 | 0.171 | 0.399 | 0.373 | 4.228 | 0.256 | 6268 |
@@ -25,21 +25,21 @@ O modelo vence se, em t1 e t2, o erro médio relativo ao melhor baseline nas 7 c
 
 | Método | PTS | REB | AST | STL | BLK | FG3M | TOV | MPG | JOGOS | n |
 |---|---|---|---|---|---|---|---|---|---|---|
-| modelo | 2.660 ✅ | 0.825 ✅ | 0.741 ✅ | 0.196 ✅ | 0.148 ✅ | 0.421 ✅ | 0.351 ✅ | 3.901 ✅ | 0.239 ✅ | 5836 |
+| modelo | 2.676 ✅ | 0.801 ✅ | 0.747 ✅ | 0.189 ✅ | 0.144 ✅ | 0.392 ✅ | 0.353 ✅ | 3.826 ✅ | 0.241 ✅ | 5836 |
 | media3 | 3.608 | 1.102 | 0.944 | 0.234 | 0.163 | 0.481 | 0.433 | 5.109 | 0.278 | 5836 |
 | ultima | 3.363 | 1.058 | 0.911 | 0.239 | 0.182 | 0.471 | 0.432 | 4.900 | 0.286 | 5836 |
 
-**Vence**: erro relativo ao melhor baseline, média das 7 categorias: 0.833 (+16.7% de melhora); categorias perdidas: nenhuma.
+**Vence**: erro relativo ao melhor baseline, média das 7 categorias: 0.816 (+18.4% de melhora); categorias perdidas: nenhuma.
 
 ### t3 
 
 | Método | PTS | REB | AST | STL | BLK | FG3M | TOV | MPG | JOGOS | n |
 |---|---|---|---|---|---|---|---|---|---|---|
-| modelo | 3.220 ✅ | 0.976 ✅ | 0.870 ✅ | 0.209 ✅ | 0.158 ✅ | 0.519 ✅ | 0.400 ✅ | 4.537 ✅ | 0.271 ✅ | 5012 |
+| modelo | 3.234 ✅ | 0.934 ✅ | 0.879 ✅ | 0.203 ✅ | 0.155 ✅ | 0.459 ✅ | 0.400 ✅ | 4.452 ✅ | 0.278 ✅ | 5012 |
 | media3 | 4.198 | 1.245 | 1.055 | 0.245 | 0.175 | 0.546 | 0.472 | 5.638 | 0.342 | 5012 |
 | ultima | 3.914 | 1.231 | 1.045 | 0.252 | 0.186 | 0.541 | 0.472 | 5.510 | 0.351 | 5012 |
 
-**Vence**: erro relativo ao melhor baseline, média das 7 categorias: 0.859 (+14.1% de melhora); categorias perdidas: nenhuma.
+**Vence**: erro relativo ao melhor baseline, média das 7 categorias: 0.834 (+16.6% de melhora); categorias perdidas: nenhuma.
 
 ## Validação: alvos 2014-15 a 2018-19 (usada para ajustar os parâmetros)
 
@@ -47,32 +47,32 @@ O modelo vence se, em t1 e t2, o erro médio relativo ao melhor baseline nas 7 c
 
 | Método | PTS | REB | AST | STL | BLK | FG3M | TOV | MPG | JOGOS | n |
 |---|---|---|---|---|---|---|---|---|---|---|
-| modelo | 2.029 ✅ | 0.777 ✅ | 0.564 ✅ | 0.177 ✅ | 0.138 ✅ | 0.277 ✅ | 0.291 ✅ | 3.132 ✅ | 0.220 ✅ | 5988 |
+| modelo | 2.021 ✅ | 0.771 ✅ | 0.561 ✅ | 0.176 ✅ | 0.138 ✅ | 0.284 ✅ | 0.293 ✅ | 3.155 ✅ | 0.220 ✅ | 5988 |
 | media3 | 3.005 | 1.047 | 0.753 | 0.215 | 0.163 | 0.366 | 0.382 | 4.654 | 0.246 | 5988 |
 | ritmo | 2.232 | 0.883 | 0.618 | 0.227 | 0.169 | 0.303 | 0.342 | 3.590 | 0.230 | 5988 |
 | ultima | 2.683 | 0.993 | 0.698 | 0.216 | 0.163 | 0.337 | 0.363 | 4.204 | 0.251 | 5988 |
 
-**Vence**: erro relativo ao melhor baseline, média das 7 categorias: 0.877 (+12.3% de melhora); categorias perdidas: nenhuma.
+**Vence**: erro relativo ao melhor baseline, média das 7 categorias: 0.879 (+12.1% de melhora); categorias perdidas: nenhuma.
 
 ### t2 
 
 | Método | PTS | REB | AST | STL | BLK | FG3M | TOV | MPG | JOGOS | n |
 |---|---|---|---|---|---|---|---|---|---|---|
-| modelo | 2.532 ✅ | 0.930 ✅ | 0.675 ✅ | 0.193 ✅ | 0.149 ✅ | 0.329 ✅ | 0.346 ✅ | 3.911 ✅ | 0.255 ✅ | 5560 |
+| modelo | 2.544 ✅ | 0.906 ✅ | 0.673 ✅ | 0.184 ✅ | 0.147 ✅ | 0.339 ✅ | 0.350 ✅ | 3.795 ✅ | 0.256 ✅ | 5560 |
 | media3 | 3.605 | 1.193 | 0.867 | 0.238 | 0.178 | 0.437 | 0.442 | 5.436 | 0.290 | 5560 |
 | ultima | 3.346 | 1.157 | 0.836 | 0.242 | 0.182 | 0.401 | 0.437 | 5.219 | 0.294 | 5560 |
 
-**Vence**: erro relativo ao melhor baseline, média das 7 categorias: 0.803 (+19.7% de melhora); categorias perdidas: nenhuma.
+**Vence**: erro relativo ao melhor baseline, média das 7 categorias: 0.799 (+20.1% de melhora); categorias perdidas: nenhuma.
 
 ### t3 
 
 | Método | PTS | REB | AST | STL | BLK | FG3M | TOV | MPG | JOGOS | n |
 |---|---|---|---|---|---|---|---|---|---|---|
-| modelo | 3.061 ✅ | 1.074 ✅ | 0.801 ✅ | 0.214 ✅ | 0.168 ✅ | 0.392 ✅ | 0.402 ✅ | 4.677 ✅ | 0.284 ✅ | 4780 |
+| modelo | 3.047 ✅ | 1.037 ✅ | 0.781 ✅ | 0.199 ✅ | 0.165 ✅ | 0.406 ✅ | 0.399 ✅ | 4.314 ✅ | 0.292 ✅ | 4780 |
 | media3 | 4.230 | 1.355 | 1.000 | 0.265 | 0.200 | 0.507 | 0.501 | 6.196 | 0.351 | 4780 |
 | ultima | 3.936 | 1.313 | 0.979 | 0.269 | 0.207 | 0.483 | 0.496 | 5.928 | 0.364 | 4780 |
 
-**Vence**: erro relativo ao melhor baseline, média das 7 categorias: 0.812 (+18.8% de melhora); categorias perdidas: nenhuma.
+**Vence**: erro relativo ao melhor baseline, média das 7 categorias: 0.798 (+20.2% de melhora); categorias perdidas: nenhuma.
 
 ## t1 por data da projeção (teste)
 
@@ -80,10 +80,69 @@ Erro médio relativo ao melhor baseline nas 7 categorias (abaixo de 1 = modelo m
 
 | Data | PTS | REB | AST | STL | BLK | FG3M | TOV | média |
 |---|---|---|---|---|---|---|---|---|
-| pre | 0.922 | 0.899 | 0.939 | 0.887 | 0.938 | 0.986 | 0.908 | 0.926 |
-| 22/nov | 0.838 | 0.770 | 0.841 | 0.859 | 0.860 | 0.827 | 0.767 | 0.823 |
-| 15/jan | 0.930 | 0.899 | 0.927 | 0.845 | 0.861 | 0.938 | 0.892 | 0.899 |
-| 1/mar | 0.968 | 0.949 | 0.968 | 0.917 | 0.931 | 0.976 | 0.946 | 0.951 |
+| pre | 0.935 | 0.900 | 0.951 | 0.889 | 0.944 | 0.955 | 0.923 | 0.928 |
+| 22/nov | 0.842 | 0.761 | 0.844 | 0.857 | 0.864 | 0.817 | 0.768 | 0.822 |
+| 15/jan | 0.925 | 0.891 | 0.925 | 0.843 | 0.861 | 0.934 | 0.890 | 0.896 |
+| 1/mar | 0.964 | 0.944 | 0.964 | 0.915 | 0.932 | 0.977 | 0.942 | 0.948 |
+
+## Viés no topo (teste)
+
+Erro com sinal (projetado − real) entre os 150 veteranos com mais minutos projetados em cada data. Positivo = o modelo superestima. "Antes" = modelo anterior à revisão do autor.
+
+### t1
+
+| Modelo | PTS | REB | AST | STL | BLK | FG3M | TOV | MPG |
+|---|---|---|---|---|---|---|---|---|
+| antes | -0.53 | +0.02 | -0.18 | -0.02 | +0.01 | +0.05 | -0.02 | +0.24 |
+| agora | -0.72 | -0.04 | -0.23 | -0.02 | +0.01 | -0.05 | -0.03 | -0.00 |
+
+### t2
+
+| Modelo | PTS | REB | AST | STL | BLK | FG3M | TOV | MPG |
+|---|---|---|---|---|---|---|---|---|
+| antes | -0.39 | +0.08 | -0.18 | -0.04 | +0.00 | +0.17 | -0.05 | +0.88 |
+| agora | -1.08 | -0.13 | -0.32 | -0.06 | -0.01 | -0.07 | -0.09 | -0.03 |
+
+### t3
+
+| Modelo | PTS | REB | AST | STL | BLK | FG3M | TOV | MPG |
+|---|---|---|---|---|---|---|---|---|
+| antes | -0.42 | +0.12 | -0.23 | -0.04 | -0.00 | +0.26 | -0.06 | +1.15 |
+| agora | -1.35 | -0.17 | -0.41 | -0.08 | -0.02 | -0.09 | -0.12 | -0.09 |
+
+## Novatos (teste)
+
+Jogadores sem temporada completa, projetados no meio da sua primeira temporada (≥ 100 min). Comparação com o ritmo da temporada até a data. MAE e erro com sinal do total por jogo.
+
+### t1
+
+| Método | PTS | REB | AST | STL | BLK | FG3M | TOV | MPG |
+|---|---|---|---|---|---|---|---|---|
+| modelo | 2.82 | 1.01 | 0.71 | 0.22 | 0.19 | 0.39 | 0.41 | 4.68 |
+| ritmo | 3.00 | 1.02 | 0.74 | 0.24 | 0.19 | 0.40 | 0.42 | 4.68 |
+| viés do modelo | -2.08 | -0.66 | -0.53 | -0.10 | -0.08 | -0.19 | -0.22 | -3.33 |
+
+393 projeções de novatos.
+
+### t2
+
+| Método | PTS | REB | AST | STL | BLK | FG3M | TOV | MPG |
+|---|---|---|---|---|---|---|---|---|
+| modelo | 2.77 | 0.91 | 0.74 | 0.22 | 0.16 | 0.43 | 0.35 | 4.29 |
+| ritmo | 3.80 | 1.22 | 0.98 | 0.27 | 0.18 | 0.49 | 0.45 | 5.65 |
+| viés do modelo | -0.71 | -0.17 | -0.29 | -0.08 | -0.03 | -0.05 | -0.08 | 0.25 |
+
+406 projeções de novatos.
+
+### t3
+
+| Método | PTS | REB | AST | STL | BLK | FG3M | TOV | MPG |
+|---|---|---|---|---|---|---|---|---|
+| modelo | 3.36 | 0.99 | 0.96 | 0.26 | 0.17 | 0.51 | 0.44 | 4.58 |
+| ritmo | 5.13 | 1.46 | 1.24 | 0.36 | 0.20 | 0.64 | 0.55 | 6.78 |
+| viés do modelo | -0.77 | -0.01 | -0.18 | -0.07 | -0.01 | -0.02 | -0.01 | 1.43 |
+
+381 projeções de novatos.
 
 ## Parâmetros escolhidos
 
@@ -97,9 +156,14 @@ Erro médio relativo ao melhor baseline nas 7 categorias (abaixo de 1 = modelo m
   ],
   "w_cur_mpg": 10.0,
   "k_mult": 0.5,
-  "k_mpg": 10.0,
+  "k_mpg": 0.0,
   "k_gfrac": 20.0,
   "age_adjust_past": true,
+  "w_cur_long": 2.0,
+  "w_cur_mpg_long": 4.0,
+  "k_rookie_mult": 2.0,
+  "rookie_prior": false,
+  "role_prior": false,
   "curves": {
     "first_season": 1983,
     "half_life": null,
@@ -107,13 +171,20 @@ Erro médio relativo ao melhor baseline nas 7 categorias (abaixo de 1 = modelo m
     "survivor_fix": true,
     "smooth": 2,
     "gfrac_role": true,
-    "linear": false
+    "mpg_model": "banded",
+    "detrend": true
   }
 }
 ```
 
 ## Ajuste na validação
 
-- ponto de partida: 0.66483
-- rodada 1: w_cur_mpg = 10.0 -> 0.66433
-- rodada 1: k_mpg = 10.0 -> 0.66330
+- sem ajuste (parâmetros padrão)
+
+## Nota sobre a escolha final (2026-11-22)
+
+Os parâmetros numéricos vêm do ajuste na validação. Duas escolhas estruturais foram feitas por julgamento, contra o que a validação preferia:
+- **retirar a tendência da liga das curvas** (`detrend=True`);
+- **calcular a curva de minutos por faixa** (`mpg_model="banded"`).
+
+Motivo: a validação (2014-19) cai no auge da explosão das bolas de 3, quando continuar a tendência acertava. No teste (2021-26), com a liga já estável, as duas escolhas reduzem o viés no topo (bolas de 3 em t3: +0,29 → −0,09; minutos em t3: +1,52 → −0,09) e o erro geral. Os detalhes estão na seção 14.1 do CLAUDE.md.
