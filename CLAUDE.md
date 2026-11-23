@@ -323,3 +323,20 @@ Ao fim de cada etapa: resumir o que foi feito, o que foi decidido e o que ficou 
 - No agregado o efeito é nulo, porque só afeta poucos times. Nos titulares de times com muitos blowouts, o erro de minutos cai de 3,68 para 3,54 em t2 e de 4,39 para 4,26 em t3, sem piorar nos demais.
 
 **Resultado no teste:** erro 11,6% menor que o melhor baseline em t1, 18,7% em t2 e 16,8% em t3, o melhor até aqui.
+
+## 15. Resultado da Etapa 3 (2026-11-23), aguardando revisão do autor
+
+**`pipeline/value.py`**, a valoração da seção 6. Testes em `tests/test_value.py`: z-scores, TOV invertido, impacto dos percentuais, punt, reposição, disponibilidade, pesos da estratégia, valor residual e % do teto.
+
+**Decisões de implementação:**
+- **Universo valorado:** quem está num elenco da NBA hoje (`PlayerIndex`, `ROSTER_STATUS`) ou já jogou na temporada, cerca de 510 jogadores. Isso exclui aposentados e quem está sem time.
+- **Pool** de times × elenco (360 na liga do autor), escolhido de forma iterativa até estabilizar.
+- **Disponibilidade:** o reserva é o jogador na posição times × elenco + 1, e o valor efetivo nunca fica abaixo dele, porque um jogador pior seria trocado por ele.
+- **Reposição** na posição times × titulares + 1 (o 145º). 147 jogadores ficam com VAR dynasty positivo.
+- **Valor residual** dos jovens: 0,15 × VAR de t3 (se positivo), com peso integral até 22 anos em t3, caindo até zero aos 26. **Parâmetro provisório.**
+- **Percentuais** (FG%, FT%) pelo método de impacto, só quando a liga usa (`--percentuais`).
+
+**Pontos para o autor decidir:**
+- **% do teto acima de 100%:** pela fórmula, Wembanyama vale 102% do teto de um time. Ligas com contrato máximo precisam de um limite e de uma redistribuição do excedente.
+- **Disponibilidade em t1 de quem perdeu o começo da temporada:** Edwards, com só 135 minutos, aparece com 49% dos jogos restantes. Lesões passadas não deveriam reduzir t1 se o jogador já voltou.
+- **Especialistas em categoria** (Dyson Daniels em roubos, Clingan em tocos e rebotes) ficam no top 10. É o comportamento esperado dos z-scores em ligas de categorias, mas vale a checagem do autor.

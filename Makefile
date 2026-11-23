@@ -12,8 +12,9 @@ ingest:     ## baixa estatísticas até hoje, monta a base jogador-temporada e o
 	$(PY) -m pipeline.features
 	$(PY) -m pipeline.coverage
 
-model:      ## recalcula projeções (sem ajustes do analista)
+model:      ## recalcula projeções e o ranking do modelo (sem ajustes do analista)
 	$(PY) -m pipeline.project
+	$(PY) -m pipeline.value
 
 report:     ## gera snapshots/AAAA-MM/report.md
 	$(PY) -m pipeline.report
