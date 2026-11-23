@@ -38,7 +38,8 @@ def _season(pid, start, idade, gp=70, mpg=30.0, per36=None, sg=82):
     per36 = per36 or {}
     mins = gp * mpg
     row = {"player_id": pid, "season": f"{start}-{str(start + 1)[-2:]}", "season_start": start, "nome": f"P{pid}",
-           "time_atual": "BOS", "idade": float(idade), "gp": gp, "min": mins, "season_games": sg}
+           "time_atual": "BOS", "idade": float(idade), "gp": gp, "min": mins, "season_games": sg,
+           "gp_blow": 0, "min_blow": 0.0, "liga_blow": 0.2}
     for c in RATE_CATS:
         row[c] = per36.get(c, 10.0) * mins / 36
         row[f"{c}_min"] = mins
@@ -80,3 +81,13 @@ def test_rookie_regresses_more():
     strong = project(hist, 2023, Params(k_rookie_mult=4.0), flat_curves()).set_index(["player_id", "horizonte"])
     assert base.loc[(2, "t1"), "novato"]
     assert strong.loc[(2, "t1"), "r36_PTS"] < base.loc[(2, "t1"), "r36_PTS"] < 30.0
+
+
+def test_neutral_minutes_moves_blowout_share_to_league():
+    from pipeline.project import neutral_minutes
+    # 70 jogos: 50 normais a 36 min e 20 blowouts a 30 min; liga com 20% de blowouts
+    h = pd.DataFrame([{"gp": 70, "min": 50 * 36 + 20 * 30, "gp_blow": 20, "min_blow": 600.0, "liga_blow": 0.2}])
+    ratio = pd.Series(30 / 36, index=range(5))
+    m = neutral_minutes(h, ratio, keep=0.0) / 70
+    assert m.iloc[0] == pytest.approx(0.8 * 36 + 0.2 * 30, abs=0.01)
+    assert neutral_minutes(h, ratio, keep=1.0).iloc[0] / 70 == pytest.approx((50 * 36 + 20 * 30) / 70, abs=0.01)

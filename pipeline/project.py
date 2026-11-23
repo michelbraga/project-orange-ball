@@ -45,6 +45,9 @@ class Params:
     w_cur_mpg_long: float | None = 4.0     # idem para os minutos (None = w_cur_mpg)
     k_rookie_mult: float = 2.0             # regressão extra para quem ainda não tem temporada completa
     rookie_prior: bool = False             # novatos regridem à média de novatos (True) ou à da liga (False)
+    blowout_adj: bool = True               # minutos "neutros de blowout" (taxa de blowouts do time → média da liga)
+    blow_keep_t1: float = 0.5              # em t1, quanto da taxa de blowouts do próprio time se mantém (0 a 1)
+    blow_keep_long: float = 0.0            # idem no ponto de partida de t2/t3
     role_prior: bool = False               # regredir as taxas à média de quem tem papel parecido (faixa de minutos)
     curves: CurveConfig = field(default_factory=CurveConfig)
 
@@ -105,6 +108,36 @@ def role_means(full: pd.DataFrame, season_start: int) -> pd.DataFrame:
     return out.reindex(range(len(MPG_BANDS) - 1)).ffill().bfill()
 
 
+BLOW_K = 5.0   # jogos fictícios ao estimar os minutos do jogador em blowouts (poucos jogos = usa a razão da liga)
+
+
+def blowout_ratio(history: pd.DataFrame, season_start: int) -> pd.Series:
+    """Minutos em blowouts ÷ minutos em jogos normais, por faixa de minutos em jogos normais (3 últimas temporadas).
+    Titulares jogam menos nos blowouts; reservas, mais."""
+    d = history[(history.season_start >= season_start - 3) & (history.season_start < season_start)
+                & (history.gp - history.gp_blow > 5) & (history.gp_blow > 0)].copy()
+    d["mpg_close"] = (d["min"] - d["min_blow"]) / (d["gp"] - d["gp_blow"])
+    d["band"] = pd.cut(d["mpg_close"], MPG_BANDS, labels=False, right=False)
+    g = d.groupby("band")
+    r = (g["min_blow"].sum() / g["gp_blow"].sum()) / ((g["min"].sum() - g["min_blow"].sum()) / (g["gp"].sum() - g["gp_blow"].sum()))
+    return r.reindex(range(len(MPG_BANDS) - 1)).ffill().bfill().fillna(1.0)
+
+
+def neutral_minutes(h: pd.DataFrame, ratio: pd.Series, keep: float) -> pd.Series:
+    """Minutos de cada temporada recalculados como se o time tivesse a taxa de blowouts
+    keep·(a do próprio jogador) + (1 − keep)·(a da liga naquela temporada)."""
+    gp, mins = h["gp"], h["min"]
+    gpb, minb = h["gp_blow"].fillna(0), h["min_blow"].fillna(0)
+    gpc = (gp - gpb)
+    mpg_close = ((mins - minb) / gpc.where(gpc > 0)).fillna(mins / gp)
+    band = pd.cut(mpg_close, MPG_BANDS, labels=False, right=False).fillna(0).astype(int)
+    r = ratio.reindex(band).to_numpy()
+    mpg_blow = (minb + BLOW_K * r * mpg_close) / (gpb + BLOW_K)
+    b_own = gpb / gp
+    b_star = keep * b_own + (1 - keep) * h["liga_blow"].fillna(b_own)
+    return ((1 - b_star) * mpg_close + b_star * mpg_blow) * gp
+
+
 def rookie_means(history: pd.DataFrame, season_start: int) -> dict:
     """Taxas médias por 36 de jogadores na primeira temporada (≥ 300 min), nas 5 temporadas anteriores."""
     first = history.groupby("player_id").season_start.transform("min")
@@ -114,7 +147,8 @@ def rookie_means(history: pd.DataFrame, season_start: int) -> dict:
 
 
 def _base(h: pd.DataFrame, lag: pd.Series, p: Params, curves: pd.DataFrame, adjust, a_from, a_to,
-          w_cur: float, w_cur_mpg: float, means: dict, rmeans: dict, rookie: pd.Series) -> pd.DataFrame:
+          w_cur: float, w_cur_mpg: float, means: dict, rmeans: dict, rookie: pd.Series,
+          blow_keep: float = 1.0) -> pd.DataFrame:
     """Ponto de partida: taxas por 36, minutos e fração de jogos na idade atual."""
     w_rate = lag.map({0: w_cur, 1: p.w_prev[0], 2: p.w_prev[1], 3: p.w_prev[2]})
     w_mpg = lag.map({0: w_cur_mpg, 1: p.w_prev[0], 2: p.w_prev[1], 3: p.w_prev[2]})
@@ -122,7 +156,8 @@ def _base(h: pd.DataFrame, lag: pd.Series, p: Params, curves: pd.DataFrame, adju
     rk = rookie.reindex(g.index, fill_value=False)
     # minutos primeiro: a faixa de minutos define a média de referência da regressão das taxas
     years_back = (a_to - a_from).clip(lower=0).where(adjust, 0).astype(int)
-    mpg_adj = _advance(curves, "mpg", h["min"] / h["gp"], a_from, years_back, p.curves.mpg_model)
+    mins_raw = neutral_minutes(h, means["blow_ratio"], blow_keep) if p.blowout_adj else h["min"]
+    mpg_adj = _advance(curves, "mpg", mins_raw / h["gp"], a_from, years_back, p.curves.mpg_model)
     mins_adj = mpg_adj.clip(lower=0) * h["gp"]
     num = (w_mpg * mins_adj).groupby(h.player_id).sum()
     den = (w_mpg * h["gp"]).groupby(h.player_id).sum()
@@ -162,11 +197,13 @@ def project(history: pd.DataFrame, season_start: int, p: Params, curves: pd.Data
 
     means = league_means(history, season_start)
     means["role"] = role_means(history, season_start)
+    means["blow_ratio"] = blowout_ratio(history, season_start) if p.blowout_adj else None
     rmeans = rookie_means(history, season_start)
     args = (h, lag, p, curves, adjust, a_from, a_to)
-    g = _base(*args, p.w_cur, p.w_cur_mpg, means, rmeans, rookie)
+    g = _base(*args, p.w_cur, p.w_cur_mpg, means, rmeans, rookie, p.blow_keep_t1)
     wl, wlm = p.w_cur_long or p.w_cur, p.w_cur_mpg_long or p.w_cur_mpg
-    gl = g if (wl, wlm) == (p.w_cur, p.w_cur_mpg) else _base(*args, wl, wlm, means, rmeans, rookie)
+    same = (wl, wlm, p.blow_keep_long) == (p.w_cur, p.w_cur_mpg, p.blow_keep_t1)
+    gl = g if same else _base(*args, wl, wlm, means, rmeans, rookie, p.blow_keep_long)
 
     last = h.sort_values("season_start").groupby("player_id").last()
     g["nome"] = last["nome"]

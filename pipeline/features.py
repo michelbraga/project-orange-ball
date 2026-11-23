@@ -5,7 +5,9 @@ Saída: data/processed/player_seasons.parquet, uma linha por jogador e temporada
   totais de PTS REB AST STL BLK FG3M TOV FGM FGA FTM FTA OREB DREB,
   {CAT}_min = minutos nos jogos em que a categoria foi registrada (cobertura parcial em eras antigas;
               a taxa por 36 correta é CAT / CAT_min * 36),
-  season_games = jogos do time com mais jogos na temporada (82 numa temporada normal, ou até a data de corte).
+  season_games = jogos do time com mais jogos na temporada (82 numa temporada normal, ou até a data de corte),
+  gp_blow, min_blow = jogos e minutos em blowouts (margem final ≥ 20), liga_blow = % de jogos-time da liga
+              decididos por 20+ naquela temporada.
 
 `build(asof=...)` recorta tudo até uma data. Com isso se reconstrói a situação de qualquer mês de
 qualquer temporada: é o recorte mensal da seção 4.3 e a base do backtest no meio da temporada.
@@ -25,6 +27,8 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
 PROCESSED = ROOT / "data" / "processed"
+
+BLOWOUT = 20   # margem final a partir da qual o jogo conta como blowout
 
 CATS = ["PTS", "REB", "AST", "STL", "BLK", "FG3M", "TOV", "FGM", "FGA", "FTM", "FTA", "OREB", "DREB"]
 
@@ -53,10 +57,21 @@ def aggregate(g: pd.DataFrame) -> pd.DataFrame:
     for c in CATS:
         out[c] = grp[c].sum(min_count=1)                      # NaN se a categoria nunca foi registrada
         out[f"{c}_min"] = g["MIN"].where(g[c].notna()).groupby([g[k] for k in key]).sum()
+    # blowouts: margem final do jogo, somando os pontos dos jogadores de cada time
+    team_pts = g.groupby(["GAME_ID", "TEAM_ABBREVIATION"]).PTS.transform("sum")
+    game_pts = g.groupby("GAME_ID").PTS.transform("sum")
+    tp = g.drop_duplicates(["GAME_ID", "TEAM_ABBREVIATION"])
+    n_teams = g.groupby("GAME_ID").TEAM_ABBREVIATION.transform("nunique")
+    blow = ((2 * team_pts - game_pts).abs() >= BLOWOUT) & (n_teams == 2)
+    gb = g[blow]
+    out["gp_blow"] = gb.groupby(key).GAME_ID.nunique().reindex(out.index, fill_value=0)
+    out["min_blow"] = gb.groupby(key)["MIN"].sum().reindex(out.index, fill_value=0.0)
     # jogos da temporada: o time com mais jogos (até a data de corte)
     team_games = g.groupby(["SEASON", "TEAM_ABBREVIATION"]).GAME_ID.nunique().groupby("SEASON").max()
     out = out.reset_index()
     out["season_games"] = out["SEASON"].map(team_games)
+    tb = blow[tp.index].groupby(g.loc[tp.index, "SEASON"]).mean()      # % de jogos-time decididos por 20+
+    out["liga_blow"] = out["SEASON"].map(tb)
     return out
 
 

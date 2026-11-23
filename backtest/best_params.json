@@ -14,6 +14,9 @@
   "w_cur_mpg_long": 4.0,
   "k_rookie_mult": 2.0,
   "rookie_prior": false,
+  "blowout_adj": true,
+  "blow_keep_t1": 0.5,
+  "blow_keep_long": 0.0,
   "role_prior": false,
   "curves": {
     "first_season": 1983,
@@ -23,6 +26,7 @@
     "smooth": 2,
     "gfrac_role": true,
     "mpg_model": "banded",
-    "detrend": true
+    "detrend": true,
+    "mpg_first_season": 2014
   }
 }

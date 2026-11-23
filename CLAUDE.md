@@ -307,3 +307,19 @@ Ao fim de cada etapa: resumir o que foi feito, o que foi decidido e o que ficou 
 - Os pontos do topo ficam subestimados em cerca de 1 por jogo em t3 entre os que seguem jogando. Boa parte deve ser seleção, porque só dá para medir quem continuou na liga e esses tendem a ser os que envelheceram bem.
 - Novatos em contexto de muita liberdade (como Acuff no Sacramento) continuam altos: o modelo não vê contexto de time. **É o caso de uso do ajuste do analista** (seção 7).
 - **O site mostra só as projeções de t1.** As de t2 e t3 entram apenas no valor dynasty (seção 10).
+
+### 14.2 FG%, FT%, era dos minutos e blowouts (2026-11-22)
+
+**FG% e FT%:** os percentuais saem das projeções de convertidos e tentados. No backtest, o erro (em pontos percentuais, ponderado pelas tentativas) é menor que o do melhor baseline nos três horizontes: FG% de 8% a 11% menor, FT% de 6% a 12%. Ficam fora do critério de aprovação, que continua sendo as 7 categorias padrão.
+
+**Era dos minutos (`mpg_first_season=2014`):**
+- Os 60 jogadores com mais minutos por jogo caíram de ~38 (2000) para ~34 (2015) e estão estáveis desde então. Treinada desde 1983, a curva de minutos herdava essa queda.
+- Agora usa só pares desde 2014-15, com no mínimo 5 temporadas. No backtest, isso significa as 5 temporadas mais recentes disponíveis.
+- Referência: estrelas estáveis (3 temporadas com 33+ min, de 25 a 30 anos) perdem em média 1,2 minuto no ano seguinte desde 2014 (mediana de 0,6).
+
+**Minutos neutros de blowout (`blowout_adj`), ideia do autor:**
+- Titulares jogam ~34 minutos em jogos normais e ~29 nos decididos por 20 pontos ou mais. O OKC teve 35% de blowouts em 2025-26, contra 23% da liga.
+- Cada temporada passada é recalculada como se o time tivesse a taxa de blowouts da liga. Em t1 fica um meio-termo com a taxa do próprio time (`blow_keep_t1=0.5`), porque o domínio dentro da mesma temporada tende a continuar.
+- No agregado o efeito é nulo, porque só afeta poucos times. Nos titulares de times com muitos blowouts, o erro de minutos cai de 3,68 para 3,54 em t2 e de 4,39 para 4,26 em t3, sem piorar nos demais.
+
+**Resultado no teste:** erro 11,6% menor que o melhor baseline em t1, 18,7% em t2 e 16,8% em t3, o melhor até aqui.

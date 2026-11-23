@@ -20,6 +20,9 @@ só o efeito da idade, e a projeção assume o ambiente de liga atual.
 Minutos por faixa (`mpg_model="banded"`): o delta de minutos é calculado separadamente por faixa de minutos
 por jogo, porque quem já joga 36 minutos não tem como ganhar os +2 por ano de um reserva jovem.
 
+Era dos minutos (`mpg_first_season`): os jogadores com mais minutos caíram de ~38 para ~34 por jogo entre
+2000 e 2015 e estão estáveis desde então. Treinada desde 1983, a curva de minutos herdaria essa queda.
+
 Suavização: média ponderada com núcleo triangular de ± `smooth` anos de idade. Fora da faixa com dados
 suficientes, a curva fica constante no valor da borda.
 """
@@ -44,6 +47,7 @@ class CurveConfig:
     gfrac_role: bool = True         # jogos: transição que também usa os minutos por jogo (papel)
     mpg_model: str = "banded"       # minutos: "delta" (uma curva), "linear" (alpha + beta·mpg) ou "banded" (delta por faixa)
     detrend: bool = True            # tirar a tendência da liga das curvas de taxa
+    mpg_first_season: int | None = 2014  # curva de minutos só com a era atual (fim dos minutos pesados)
 
 
 MPG_BANDS = [0, 16, 22, 28, 33, 99]   # faixas de minutos por jogo da curva "banded"
@@ -94,6 +98,10 @@ def fit_curves(ps: pd.DataFrame, last_season_start: int, cfg: CurveConfig = Curv
         ww = (w * h).where(ok, 0.0).fillna(0.0)
         out[f"ratio_{c}"] = _kernel_smooth(age, (ww * r1).fillna(0), (ww * r0).fillna(0), cfg.smooth, ww)
     ww = (w * h).where(both, 0.0).fillna(0.0)
+    if cfg.mpg_first_season:
+        # ao menos 5 temporadas de pares; antes de 2019 (backtest), usa as 5 mais recentes disponíveis
+        start = min(cfg.mpg_first_season, last_season_start - 6)
+        ww = ww.where(p.season_start >= start, 0.0)
     _transition(out, "mpg", age, p["mpg"], p["mpg_n"], ww, cfg.smooth)
     band = pd.cut(p["mpg"], MPG_BANDS, labels=False, right=False)
     for b in range(len(MPG_BANDS) - 1):
