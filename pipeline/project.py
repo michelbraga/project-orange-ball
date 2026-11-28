@@ -267,11 +267,14 @@ def project(history: pd.DataFrame, season_start: int, p: Params, curves: pd.Data
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--asof", type=dt.date.fromisoformat, default=dt.date.today())
+    ap.add_argument("--asof", type=dt.date.fromisoformat, default=None,
+                    help="data de corte (padrão: o dia do último jogo baixado)")
     a = ap.parse_args(argv)
-    s = current_season_start(a.asof)
+    s = current_season_start(a.asof or dt.date.today())
     full = pd.read_parquet(PROCESSED / "player_seasons.parquet")
-    cur = from_gamelogs(load_gamelogs([season_str(s)]), a.asof)
+    logs = load_gamelogs([season_str(s)])
+    a.asof = a.asof or logs["GAME_DATE"].max().date()
+    cur = from_gamelogs(logs, a.asof)
     hist = pd.concat([full[full.season_start < s], cur], ignore_index=True)
     p = Params()
     curves = fit_curves(full, s - 1, p.curves)

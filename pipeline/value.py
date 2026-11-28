@@ -196,13 +196,16 @@ def dynasty(proj: pd.DataFrame, lg: League) -> pd.DataFrame:
 
 
 def universe(proj: pd.DataFrame) -> pd.DataFrame:
-    """Jogadores valorados: num elenco da NBA hoje (PlayerIndex) ou que já jogaram nesta temporada."""
+    """Jogadores valorados: num elenco da NBA hoje (PlayerIndex), que já jogaram nesta temporada
+    ou prospectos incluídos pelo analista."""
     idx = RAW / "players" / "index.parquet"
     active = set()
     if idx.exists():
         i = pd.read_parquet(idx, columns=["PERSON_ID", "ROSTER_STATUS"])
         active = set(i.loc[i.ROSTER_STATUS == 1, "PERSON_ID"])
     keep = set(proj.loc[proj.min_cur > 0, "player_id"]) | active
+    if "prospecto" in proj:
+        keep |= set(proj.loc[proj.prospecto.fillna(False).astype(bool), "player_id"])   # vindos dos ajustes
     return proj[proj.player_id.isin(keep)]
 
 

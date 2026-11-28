@@ -1,0 +1,47 @@
+# EXEMPLOS de ajustes do analista: este arquivo NÃO é aplicado.
+# Copie o bloco que quiser para overlays/ajustes.yaml e edite. Formato completo em pipeline/overlay.py.
+# Os números abaixo são só ilustração do formato, não opiniões publicadas.
+
+# Uso inflado por contexto de time (o modelo não vê que o time está em reconstrução)
+- player_id: 0                  # troque pelo id do jogador (coluna "id" em site/data/current.json)
+  nome: "Darius Acuff Jr."
+  data: 2026-12-01
+  tipo: uso
+  efeito:
+    multiplicadores:
+      PTS: 0.92
+      FGA: 0.92
+  temporadas: [t2, t3]
+  expira_em: 2027-06-30
+  confianca: media
+  nota_publica: "Volume de arremessos inflado por um time em reconstrução; esperamos uso menor quando o time voltar a competir."
+  tags: [sell_high]
+
+# Lesão em andamento: jogos esperados no restante da temporada
+- player_id: 0
+  nome: "Anthony Edwards"
+  data: 2026-12-01
+  tipo: lesao
+  efeito:
+    jogos: 55                   # de 82, só no restante desta temporada
+  temporadas: [t1]
+  expira_em: 2027-01-15
+  confianca: baixa
+  nota_publica: "Fora por lesão; sem prazo oficial de volta."
+  tags: [lesao]
+
+# Prospecto ainda sem jogos na NBA
+- nome: "Prospecto Exemplo"
+  data: 2026-12-01
+  tipo: prospecto
+  time: ""
+  efeito:
+    idade: 19
+    projecao:
+      t1: {MIN: 0, JOGOS: 0, PTS: 0, REB: 0, AST: 0, STL: 0, BLK: 0, FG3M: 0, TOV: 0, FGA: 0, FG_PCT: 0.45, FTA: 0, FT_PCT: 0.75}
+      t2: {MIN: 26, JOGOS: 70, PTS: 13, REB: 5, AST: 3, STL: 1.0, BLK: 0.6, FG3M: 1.4, TOV: 2.0, FGA: 11, FG_PCT: 0.45, FTA: 3, FT_PCT: 0.75}
+      t3: {MIN: 30, JOGOS: 72, PTS: 17, REB: 6, AST: 4, STL: 1.2, BLK: 0.7, FG3M: 1.9, TOV: 2.4, FGA: 14, FG_PCT: 0.46, FTA: 4, FT_PCT: 0.77}
+  expira_em: 2027-07-01
+  confianca: baixa
+  nota_publica: "Projeção do analista para um jogador sem histórico na NBA."
+  tags: [prospecto]

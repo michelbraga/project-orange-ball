@@ -375,3 +375,35 @@ Efeito no ranking:
   - Wembanyama vale 39% do teto, Shai e Jokić 35%, e o 144º 6,7%.
   - Com 1,35, Wembanyama iria a 46% e Shai a 41%, concentrado demais.
 - **Efeito de FG% e FT% no ranking:** novatos que arremessam muito e mal caem bastante. Acuff vai de 21º para 53º (40% em 22 arremessos por jogo), Caleb Wilson de 23º para 75º e Peterson de 33º para 62º. Bons arremessadores sobem: Knueppel vai de 44º para 19º. Giannis (64% nos lances livres) e Gobert também caem.
+
+## 16. Resultado da Etapa 4 (2026-11-28)
+
+**`pipeline/overlay.py`**, a camada de análise da seção 7:
+- Valida `overlays/ajustes.yaml` e **falha com uma mensagem por problema**: campos obrigatórios, tipos, ids, datas, multiplicadores e temporadas.
+- Ignora ajustes vencidos e avisa os que vencem em até 30 dias.
+- Aplica os ajustes válidos, na ordem do arquivo, antes da valoração:
+  - `minutos_delta` soma aos minutos por jogo;
+  - `jogos` (de 82) substitui a disponibilidade;
+  - `multiplicadores` multiplicam a taxa por 36 de cada categoria (ou o percentual, em `FG_PCT`/`FT_PCT`);
+  - `tipo: prospecto` cria a projeção de quem não tem jogos na NBA.
+- Cada ajuste pode trazer `tags`, que chegam ao JSON do site.
+- Exemplos em `overlays/ajustes.exemplo.yaml`, que não é aplicado.
+
+**`pipeline/build.py`** (`make build`, ou `make overlay` sem rodar o modelo de novo):
+- Gera `snapshots/AAAA-MM/projections.json` e copia para `site/data/current.json`, cerca de 370 KB com ~510 jogadores.
+- O JSON traz projeções por jogo (minutos, jogos do restante da temporada, jogos dynasty, as 7 categorias de contagem e os arremessos convertidos e tentados), não valores.
+- Para quem tem ajuste, traz também `proj_modelo`, a projeção antes do ajuste, para o site mostrar o valor antes e depois.
+- **Um snapshot já commitado no git é considerado publicado e não é sobrescrito.**
+- A data de corte é o dia do último jogo baixado, não o dia da execução.
+
+**`pipeline/report.py`** (`make report`) gera `snapshots/AAAA-MM/report.md` com:
+- maiores altas e quedas contra o último snapshot publicado;
+- jogadores que trocaram de time;
+- mudanças de papel: ±5 minutos por jogo ou ±40 p.p. de jogos como titular;
+- desempenho muito diferente da temporada passada, por categoria;
+- ajustes vencidos ou perto de vencer;
+- espaço para a fase 2.
+
+**Rotina mensal:** `make ingest` → `make model` → `make report` → editar `overlays/ajustes.yaml` → `make build` → `make preview` → `make publish` (testes e o que commitar) → commit e push.
+
+O primeiro snapshot (2026-11) foi gerado mas **não foi commitado**, à espera da revisão do autor.

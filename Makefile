@@ -16,13 +16,18 @@ model:      ## recalcula projeções e o ranking do modelo (sem ajustes do anali
 	$(PY) -m pipeline.project
 	$(PY) -m pipeline.value
 
-report:     ## gera snapshots/AAAA-MM/report.md
+report:     ## gera snapshots/AAAA-MM/report.md (com os ajustes atuais)
 	$(PY) -m pipeline.report
 
-build:      ## aplica ajustes e gera projections.json + site/data/current.json
-	$(PY) -m pipeline.overlay
+build:      ## valida e aplica os ajustes, gera snapshots/AAAA-MM/projections.json e site/data/current.json
+	$(PY) -m pipeline.build
 
-overlay: build
+overlay: build   ## só os ajustes, sem rodar o modelo de novo (make overlay publish)
+
+publish:    ## confere os testes e mostra o que commitar; o push na main publica o site
+	$(UV) run pytest -q
+	git status --short snapshots site/data overlays
+	@echo "Revise o site com 'make preview', depois: git add snapshots site/data overlays && git commit && git push"
 
 backtest:   ## valida o modelo contra temporadas passadas
 	$(PY) -m pipeline.backtest

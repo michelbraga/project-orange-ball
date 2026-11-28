@@ -1,1 +1,3 @@
+# Ajustes do analista (seção 7 do CLAUDE.md). Exemplos em overlays/ajustes.exemplo.yaml.
+# Depois de editar: `make build` valida o arquivo e gera o snapshot; erros aparecem com uma mensagem por problema.
 []
