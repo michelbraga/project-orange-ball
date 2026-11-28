@@ -82,8 +82,9 @@
       }
     }
     let pool = orderDesc(rows.map((r) => r.MIN), ids).slice(0, nPool);
-    let z = null, raw = null;
+    let z = null, raw = null, usedPool = pool;
     for (let it = 0; it < iterations; it++) {
+      usedPool = pool;
       z = {};
       for (const c of cats) {
         let x;
@@ -114,10 +115,12 @@
       const a = r.JOGOS_DYN;
       return Math.max(a * raw[i] + (1 - a) * reserve, reserve);
     });
+    const inPool = rows.map(() => false);
+    for (const i of usedPool) inPool[i] = true;       // jogadores que estariam nos elencos (base dos z-scores)
     const effRanked = orderDesc(eff, ids);
     const repl = eff[effRanked[Math.min(nStart, n - 1)]];
     return rows.map((r, i) => {
-      const o = { id: r.id, raw: raw[i], eff: eff[i], var: eff[i] - repl, elenco: eff[i] - reserve };
+      const o = { id: r.id, raw: raw[i], eff: eff[i], var: eff[i] - repl, elenco: eff[i] - reserve, inPool: inPool[i] };
       for (const c of cats) o['z_' + c] = z[c][i];
       return o;
     });
@@ -174,6 +177,7 @@
       o.valor_dynasty = dyn + o.residual;
       o._basis = basis + o.residual;
       for (const c of lg.categories) o.contrib[c] = w(lg, c) * seasons.t1[i]['z_' + c];
+      o.pool_t1 = seasons.t1[i].inPool;
       return o;
     });
     const pos = out.map((o) => Math.pow(Math.max(o._basis, 0), lg.starPower));

@@ -130,3 +130,12 @@ tbody tr:hover .sticky1, tbody tr:hover .sticky2 { background: var(--accent-soft
 .prose li { margin: .3rem 0; }
 .prose table { width: auto; font-size: .9rem; }
 .prose td, .prose th { text-align: left; }
+
+/* tendência e escala de percentil */
+.trend { display: inline-flex; vertical-align: -2px; margin-left: .35rem; cursor: help; border-radius: 4px; }
+.trend-up { color: var(--good); }
+.trend-down { color: var(--bad); }
+h2 .trend svg { width: 18px; height: 18px; }
+.pbar { grid-template-columns: 4rem 1fr 9rem; }
+.tier { white-space: nowrap; }
+tr.strong td { font-weight: 600; }

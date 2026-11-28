@@ -451,3 +451,17 @@ O primeiro snapshot (2026-11) foi gerado mas **não foi commitado**, à espera d
   - Ele não baixa dados nem roda o modelo: isso continua local, uma vez por mês.
 - **Privacidade:** antes de abrir o repositório, o histórico foi reescrito com o e-mail privado do GitHub (`…@users.noreply.github.com`). Este repositório está configurado com esse e-mail (`git config user.email`).
 - **Primeiro snapshot publicado:** 2026-11, com dados até 21/11/2026.
+
+## 19. Ajustes no site após o feedback do autor (2026-11-28)
+
+- **"% do teto" virou "% justo do cap"** em toda a interface.
+- **Ícone de tendência na lista principal:**
+  - Compara esta temporada com a anterior, por jogo, com os mesmos limites do relatório mensal: 4 PTS, 2 REB, 2 AST, 1 3PM, 0,5 STL, 0,5 BLK, e ao menos 200 minutos nesta temporada.
+  - Seta verde se há mais categorias muito melhores que muito piores; seta vermelha no caso contrário (complemento simétrico, não pedido explicitamente).
+  - Passando o mouse (ou focando), aparecem as categorias com os valores.
+  - É calculado no navegador, a partir do histórico que já está no JSON.
+- **Página do jogador, seção "Esta temporada × a passada":** as 10 estatísticas por jogo, com a variação e os destaques (▲▼) que contam para o ícone. Não aparece para novatos.
+- **"Onde ele ajuda o seu time" troca o z-score por percentil:**
+  - Mostra de quantos jogadores do pool da liga (times × elenco) ele é melhor em cada categoria, numa escala: Elite (top 10%), Muito bom, Bom, Na média, Abaixo da média, Fraco.
+  - O `value.js` passou a informar quem está no pool (`pool_t1`).
+  - O modo "Contribuição" da tabela principal continua em z-score.

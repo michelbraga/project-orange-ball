@@ -173,7 +173,7 @@
 
     det.append(h('div', { class: 'field' }, h('label', { class: 'toggle' },
       h('input', { type: 'checkbox', checked: c.showCap, onchange: (e) => setCfg({ showCap: e.target.checked }) }),
-      'Mostrar % do teto salarial')));
+      'Mostrar % justo do cap')));
 
     // modo avançado
     const adv = h('details', {});
@@ -206,7 +206,7 @@
       { key: 'nome', label: 'Jogador', cls: 'l name sticky2', get: (r) => r.nome, text: true },
       { key: 'valor', label: 'Valor', cls: 'value', get: (r) => r.valor_dynasty, fmt: (v) => fmt(v, 2) },
     ];
-    if (c.showCap) cols.push({ key: 'teto', label: '% teto', get: (r) => r.pct_teto, fmt: (v) => fmt(v, 1) });
+    if (c.showCap) cols.push({ key: 'teto', label: '% justo do cap', get: (r) => r.pct_teto, fmt: (v) => fmt(v, 1) });
     cols.push({ key: 'time', label: 'Time', cls: 'l', get: (r) => r.time, text: true },
       { key: 'idade', label: 'Idade', get: (r) => r.idade, fmt: (v) => (v == null ? '—' : v) });
     if (state.view.mode === 'contrib') {
@@ -269,6 +269,7 @@
         let cell;
         if (col.key === 'nome') {
           cell = h('td', { class: col.cls }, h('a', { href: '#/jogador/' + encodeURIComponent(r.id) }, r.nome),
+            trend(p) ? trendIcon(trend(p)) : null,
             p.ajustes ? h('span', { class: 'badge', title: 'Ajuste do analista: ' + p.ajustes.map((a) => a.nota_publica).join(' / ') }, 'A') : null,
             (p.tags || []).slice(0, 2).map((t) => h('span', { class: 'tag' }, t.replace(/_/g, ' '))));
         } else if (col.z) {
@@ -290,6 +291,79 @@
     tableHost.replaceChildren(list.length ? table : h('p', { class: 'empty' }, 'Nenhum jogador encontrado.'));
   }
 
+  // ---------- tendência: esta temporada × a anterior (mesmos limites do relatório mensal) ----------
+  const TREND = { PTS: 4, REB: 2, AST: 2, FG3M: 1, STL: 0.5, BLK: 0.5 };   // variação mínima por jogo
+  const TREND_MIN = 200;                                                   // minutos mínimos nesta temporada
+  function prevSeasonLabel(t) { const y = Number(t.slice(0, 4)) - 1; return `${y}-${String(y + 1).slice(-2)}`; }
+  function seasonPair(p) {
+    const hs = p.historico || [];
+    const cur = hs.find((x) => x.temporada === state.data.temporada);
+    const prev = hs.find((x) => x.temporada === prevSeasonLabel(state.data.temporada));
+    return cur && prev ? { cur, prev } : null;
+  }
+  function trend(p) {
+    if (p._trend !== undefined) return p._trend;
+    const sp = seasonPair(p);
+    let t = null;
+    if (sp && sp.cur.jogos * sp.cur.MIN >= TREND_MIN) {
+      const up = [], down = [];
+      for (const [k, th] of Object.entries(TREND)) {
+        const d = sp.cur[k] - sp.prev[k];
+        const nd = ['STL', 'BLK', 'FG3M'].includes(k) ? 2 : 1;
+        const item = `${CAT_LABEL[k]} ${fmt(sp.prev[k], nd)} → ${fmt(sp.cur[k], nd)} (${d > 0 ? '+' : ''}${fmt(d, nd)})`;
+        if (d >= th) up.push(item); else if (d <= -th) down.push(item);
+      }
+      const dir = up.length > down.length ? 'up' : down.length > up.length ? 'down' : null;
+      t = dir ? { dir, up, down } : null;
+    }
+    p._trend = t;
+    return t;
+  }
+  function trendIcon(t) {
+    const up = t.dir === 'up';
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16'); svg.setAttribute('width', '15'); svg.setAttribute('height', '15'); svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', up ? 'M1.5 12.5l4.5-4.5 3 3 5.5-6M10 5h4.5v4.5' : 'M1.5 3.5l4.5 4.5 3-3 5.5 6M10 11h4.5V6.5');
+    path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'currentColor'); path.setAttribute('stroke-width', '1.8');
+    path.setAttribute('stroke-linecap', 'round'); path.setAttribute('stroke-linejoin', 'round');
+    svg.append(path);
+    const main = up ? t.up : t.down, other = up ? t.down : t.up;
+    const lines = [up ? 'Em alta em relação à temporada passada:' : 'Em queda em relação à temporada passada:',
+      ...main, ...other.map((x) => (up ? '(em queda) ' : '(em alta) ') + x)];
+    const label = lines.join('\n');
+    return h('span', { class: 'trend ' + (up ? 'trend-up' : 'trend-down'), tabindex: '0', role: 'img', 'aria-label': label, title: label }, svg);
+  }
+
+  // percentil de cada categoria entre os jogadores que estariam nos elencos da liga (escala mais simples que o z-score)
+  function percentiles() {
+    const key = 'pct' + JSON.stringify(valueCfg());
+    if (state.cache[key]) return state.cache[key];
+    const rows = ranking();
+    const pool = rows.filter((r) => r.pool_t1);
+    const out = {};
+    for (const c of state.cfg.categories) {
+      const vals = pool.map((r) => r.contrib[c]).sort((a, b) => a - b);
+      for (const r of rows) {
+        const v = r.contrib[c];
+        let lo = 0, hi = vals.length;
+        while (lo < hi) { const m = (lo + hi) >> 1; if (vals[m] < v) lo = m + 1; else hi = m; }
+        (out[r.id] = out[r.id] || {})[c] = vals.length ? lo / vals.length : 0.5;
+      }
+    }
+    out._n = pool.length;
+    state.cache[key] = out;
+    return out;
+  }
+  function tier(pc) {
+    if (pc >= 0.9) return ['Elite', 'var(--good)'];
+    if (pc >= 0.75) return ['Muito bom', 'var(--good)'];
+    if (pc >= 0.55) return ['Bom', '#7fb08f'];
+    if (pc >= 0.45) return ['Na média', 'var(--muted)'];
+    if (pc >= 0.25) return ['Abaixo da média', '#d89a8c'];
+    return ['Fraco', 'var(--bad)'];
+  }
+
   // ---------- jogador ----------
   function renderPlayer(app, id) {
     const p = state.byId[id];
@@ -306,7 +380,7 @@
 
     const kpi = (k, v) => h('div', { class: 'kpi' }, h('div', { class: 'k' }, k), h('div', { class: 'v' }, v));
     const kpis = h('div', { class: 'kpis' }, kpi('Posição', `${r.rank}º`), kpi('Valor dynasty', fmt(r.valor_dynasty, 2)));
-    if (c.showCap) kpis.append(kpi('% do teto', fmt(r.pct_teto, 1) + '%'));
+    if (c.showCap) kpis.append(kpi('% justo do cap', fmt(r.pct_teto, 1) + '%'));
     app.append(kpis, h('p', { class: 'muted small' }, 'Na sua liga: ', summaryText()));
 
     // ajuste do analista
@@ -321,7 +395,7 @@
       }
       if (before) {
         app.append(h('p', { class: 'small' }, 'Sem o ajuste, o modelo o colocaria em ', h('b', {}, `${before.rank}º`),
-          ` (valor ${fmt(before.valor_dynasty, 2)}${c.showCap ? `, ${fmt(before.pct_teto, 1)}% do teto` : ''}). Com o ajuste: `,
+          ` (valor ${fmt(before.valor_dynasty, 2)}${c.showCap ? `, ${fmt(before.pct_teto, 1)}% justo do cap` : ''}). Com o ajuste: `,
           h('b', {}, `${r.rank}º`), ` (valor ${fmt(r.valor_dynasty, 2)}).`));
       }
     }
@@ -337,20 +411,48 @@
         h('td', {}, pct(t1.FGA ? t1.FGM / t1.FGA : null)), h('td', {}, pct(t1.FTA ? t1.FTM / t1.FTA : null)), h('td', {}, pct(t1.JOGOS, 0)))))));
     app.append(h('p', { class: 'hint' }, 'O valor dynasty também considera as próximas duas temporadas e a disponibilidade dos últimos anos.'));
 
-    // contribuição
+    // onde ajuda: percentil entre os jogadores de elenco da liga
     app.append(h('h2', {}, 'Onde ele ajuda o seu time'));
+    const pcs = percentiles();
     const bars = h('div', { class: 'bars' });
     for (const k of c.categories) {
-      const v = r.contrib[k];
-      const w = Math.min(Math.abs(v) / 4, 1) * 50;
+      const pc = pcs[id][k];
+      const [label, color] = tier(pc);
       const fill = h('div', { class: 'fill' });
-      fill.style.left = v >= 0 ? '50%' : (50 - w) + '%';
-      fill.style.width = w + '%';
-      fill.style.background = v >= 0 ? 'var(--good)' : 'var(--bad)';
-      bars.append(h('div', { class: 'bar' }, h('span', { title: CAT_NAME[k] }, CAT_LABEL[k]), h('div', { class: 'track' }, h('div', { class: 'mid' }), fill),
-        h('span', { class: 'small' }, (v > 0 ? '+' : '') + fmt(v, 1))));
+      fill.style.left = '0'; fill.style.width = Math.max(pc * 100, 2) + '%'; fill.style.background = color;
+      const top = Math.max(1, Math.round((1 - pc) * 100));
+      bars.append(h('div', { class: 'bar pbar', title: `${CAT_NAME[k]}: melhor que ${Math.round(pc * 100)}% dos jogadores de elenco da sua liga` },
+        h('span', { title: CAT_NAME[k] }, CAT_LABEL[k]), h('div', { class: 'track' }, fill),
+        h('span', { class: 'small tier' }, label, h('span', { class: 'muted' }, pc >= 0.5 ? ` · top ${top}%` : ''))));
     }
-    app.append(bars, h('p', { class: 'hint' }, 'z-score de cada categoria no restante da temporada, contra o pool da sua liga.'));
+    app.append(bars, h('p', { class: 'hint' }, `Comparado aos ${pcs._n} jogadores que estariam nos elencos da sua liga, no restante da temporada. ` +
+      'A barra mostra de quantos deles ele é melhor. Em turnovers, quanto menos, melhor. FG% e FT% pesam mais para quem arremessa mais.'));
+
+    // variações em relação à temporada passada
+    const sp = seasonPair(p);
+    if (sp) {
+      const t = trend(p);
+      app.append(h('h2', {}, 'Esta temporada × a passada', t ? ' ' : '', t ? trendIcon(t) : ''));
+      const vc = ['MIN', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'FG3M', 'TOV', 'FG_PCT', 'FT_PCT'];
+      const isPct = (k) => k === 'FG_PCT' || k === 'FT_PCT';
+      const show = (k, v) => (isPct(k) ? pct(v) : fmt(v, ['STL', 'BLK', 'FG3M', 'TOV'].includes(k) ? 2 : 1));
+      const rowsV = vc.map((k) => {
+        const a = sp.prev[k], b = sp.cur[k];
+        const d = a == null || b == null ? null : b - a;
+        const better = d == null ? null : (k === 'TOV' ? d < 0 : d > 0);
+        const strong = TREND[k] != null && d != null && Math.abs(d) >= TREND[k];
+        const dTxt = d == null ? '—' : isPct(k) ? `${d > 0 ? '+' : ''}${fmt(d * 100, 1)} p.p.` : `${d > 0 ? '+' : ''}${fmt(d, ['STL', 'BLK', 'FG3M', 'TOV'].includes(k) ? 2 : 1)}`;
+        return h('tr', { class: strong ? 'strong' : '' }, h('td', { class: 'l' }, CAT_NAME[k] || 'Minutos'), h('td', {}, show(k, a)), h('td', {}, show(k, b)),
+          h('td', { class: d == null || d === 0 ? '' : better ? 'cheap' : 'pricey' }, dTxt, strong ? (better ? ' ▲' : ' ▼') : ''));
+      });
+      app.append(h('div', { class: 'tablewrap' }, h('table', {},
+        h('thead', {}, h('tr', {}, h('th', { class: 'l nosort' }, 'Por jogo'), h('th', { class: 'nosort' }, sp.prev.temporada),
+          h('th', { class: 'nosort' }, `${sp.cur.temporada} (${sp.cur.jogos} jogos)`), h('th', { class: 'nosort' }, 'Variação'))),
+        h('tbody', {}, rowsV))));
+      app.append(h('p', { class: 'hint' }, 'Em destaque (▲▼), as variações grandes que contam para o ícone de tendência: ' +
+        Object.entries(TREND).map(([k, v]) => `${fmt(v, 1)} em ${CAT_LABEL[k]}`).join(', ') + '. ' +
+        'Uma alta pode ser papel novo (tende a continuar) ou fase boa (tende a voltar ao normal).'));
+    }
 
     // histórico
     if (p.historico && p.historico.length) {
@@ -376,13 +478,13 @@
         out.className = 'small ' + (d >= 0 ? 'cheap' : 'pricey');
         out.textContent = d >= 0 ? `Barato: vale ${fmt(d, 1)} p.p. a mais do que custa.` : `Caro: custa ${fmt(-d, 1)} p.p. a mais do que vale.`;
       };
-      const input = h('input', { type: 'number', min: 0, max: 100, step: 0.1, value: state.salaries[id] ?? '', 'aria-label': 'Salário atual em % do teto',
+      const input = h('input', { type: 'number', min: 0, max: 100, step: 0.1, value: state.salaries[id] ?? '', 'aria-label': 'Salário atual em % do cap',
         onchange: (e) => {
           const v = e.target.value === '' ? null : Math.min(Math.max(Number(e.target.value), 0), 100);
           if (v == null || !Number.isFinite(v)) delete state.salaries[id]; else state.salaries[id] = v;
           store.set(SAL_KEY, state.salaries); show();
         } });
-      app.append(h('div', { class: 'salary' }, h('label', { class: 'small' }, 'Salário atual (% do teto de um time) ', input), out),
+      app.append(h('div', { class: 'salary' }, h('label', { class: 'small' }, 'Salário atual (% do cap de um time) ', input), out),
         h('p', { class: 'hint' }, 'Fica salvo só neste navegador.'));
       show();
     }
@@ -423,10 +525,16 @@
           h('li', {}, 'O valor dynasty soma esta temporada e as duas próximas, com pesos que dependem da estratégia do seu time. Quem tem pouco tempo de NBA recebe um pequeno desconto de incerteza nas temporadas futuras.')),
         h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Estratégia'), h('th', {}, 'Esta temporada'), h('th', {}, 'Próxima'), h('th', {}, 'Seguinte'))),
           h('tbody', {}, Object.entries(V.STRATEGIES).map(([k, w]) => h('tr', {}, h('td', {}, STRAT_LABEL[k]), w.map((x) => h('td', {}, pct(x, 0)))))))),
-      ...S('4. % do teto salarial',
-        P('O teto de todos os times somados é repartido entre os jogadores que estariam nos elencos, na proporção do valor de cada um, com um pequeno prêmio para as estrelas ' +
-          '(um jogador que concentra o valor de vários num só lugar do elenco vale mais). Ninguém passa de 50% do teto de um time. ' +
+      ...S('4. % justo do cap',
+        P('O % justo do cap diz quanto do cap (teto salarial) de um time faz sentido gastar no jogador. O cap de todos os times somados é repartido entre os jogadores que estariam nos elencos, na proporção do valor de cada um, com um pequeno prêmio para as estrelas ' +
+          '(um jogador que concentra o valor de vários num só lugar do elenco vale mais). Ninguém passa de 50% do cap de um time. ' +
           'Informe o salário de um jogador na página dele para ver se ele está barato ou caro.')),
+      ...S('Tendência e pontos fortes',
+        P('A seta verde ao lado do nome indica que o jogador está rendendo bem mais que na temporada passada em mais categorias do que rende bem menos; a vermelha, o contrário. ' +
+          'Contam variações de pelo menos 4 pontos, 2 rebotes, 2 assistências, 1 bola de 3, 0,5 roubo ou 0,5 toco por jogo, com ao menos 200 minutos jogados nesta temporada. ' +
+          'Passe o mouse (ou toque) na seta para ver as categorias.'),
+        P('Na página do jogador, "Onde ele ajuda o seu time" compara cada categoria com os jogadores que estariam nos elencos da sua liga: ' +
+          '"top 10%" quer dizer que ele é melhor que 90% deles naquela categoria.')),
       ...S('O que fica salvo',
         P('A configuração da sua liga e os salários que você informar ficam só neste navegador. Não há conta nem login.'))));
   }
