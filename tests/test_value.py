@@ -110,3 +110,40 @@ def test_soften_compresses_only_beyond_the_knee():
     z = pd.DataFrame({"BLK": [1.0, 2.5, 7.5, -4.5]})
     out = pd.DataFrame(soften(z, 2.5, 0.5), columns=["BLK"])["BLK"].tolist()
     assert out == pytest.approx([1.0, 2.5, 5.0, -3.5])
+
+
+@pytest.mark.parametrize("cats", [
+    ("PTS", "REB", "AST", "STL", "BLK", "FG3M", "TOV", "FG_PCT", "FT_PCT"),
+    ("PTS", "REB", "AST", "STL", "BLK", "FG3M", "TOV"),
+    ("PTS", "AST", "FG_PCT"),
+    ("BLK",),
+])
+def test_any_subset_of_the_nine_categories_works(cats):
+    df = players()
+    r = dynasty(_proj(df), small_league(categories=cats))
+    assert set(f"contrib_{c}" for c in cats) <= set(r.columns)
+    assert not r["valor_dynasty"].isna().any()
+    assert r["pct_teto"].sum() == pytest.approx(4 * 100)
+
+
+def test_uncertainty_discounts_only_inexperienced_players_in_later_seasons():
+    df = players()
+    proj = _proj(df)
+    proj["min_carreira"] = 10_000.0
+    proj.loc[proj.player_id == 0, "min_carreira"] = 0.0       # novato
+    lg = small_league(residual_weight=0.0, star_power=1.0)
+    base = dynasty(proj.assign(min_carreira=10_000.0), lg)
+    r = dynasty(proj, lg)
+    veteran = r.index[r.index != 0]
+    assert np.allclose(r.loc[veteran, "var_t2"], base.loc[veteran, "var_t2"])
+    if base.loc[0, "var_t3"] > 0:
+        assert r.loc[0, "var_t3"] == pytest.approx(base.loc[0, "var_t3"] * (1 - lg.uncertainty[2]))
+    assert r.loc[0, "var_t1"] == pytest.approx(base.loc[0, "var_t1"])
+
+
+def test_star_power_gives_the_top_player_a_bigger_share_without_changing_order():
+    df = players()
+    flat = dynasty(_proj(df), small_league(star_power=1.0, max_salary_pct=400.0))   # sem limite: isola o prêmio
+    star = dynasty(_proj(df), small_league(star_power=1.3, max_salary_pct=400.0))
+    assert star["pct_teto"].iloc[0] > flat["pct_teto"].iloc[0]
+    assert star.index.tolist() == flat.index.tolist()

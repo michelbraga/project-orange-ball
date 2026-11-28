@@ -114,7 +114,7 @@ Sem histórico NBA, não entram no modelo automático. No v0 entram **apenas pel
 
 | Parâmetro | Padrão | Observação |
 |---|---|---|
-| Categorias | PTS, REB, AST, STL, BLK, 3PM, TO | Seleção livre; FG% e FT% opcionais |
+| Categorias | PTS, REB, AST, STL, BLK, 3PM, TO, FG%, FT% | Qualquer subconjunto das 9, escolhido pelo usuário (padrão: as 9, decisão de 2026-11-28) |
 | Peso por categoria | 1,0 cada | Permite estratégias de punt (peso 0) |
 | Número de times | 24 | Padrão = liga do autor |
 | Jogadores por elenco | 15 | Define a qualidade do reserva (disponibilidade) |
@@ -365,3 +365,13 @@ Efeito no ranking:
 - Boozer subiu de 16º para 13º: o perfil dele é equilibrado, e o amortecimento tirou valor de quem estava à frente.
 - **O que ainda favorece os jovens é o crescimento projetado em t2 e t3** (curvas de idade), não o residual. O backtest não indica que esse crescimento esteja exagerado: os novatos foram até subestimados.
 - **As alavancas que sobram:** os pesos da estratégia (equilibrado = 0,45 / 0,30 / 0,25) ou um desconto de incerteza nas projeções de longo prazo de quem tem pouco histórico.
+
+### 15.3 Nove categorias, incerteza e prêmio de estrela (2026-11-28)
+
+- **As 9 categorias passam a ser o padrão**, com FG% e FT% pelo método de impacto. O usuário escolhe qualquer subconjunto (`League.categories`; na linha de comando, `--categorias PTS,REB,...`). Há testes com 9, 7, 3 e 1 categoria.
+- **Fator de incerteza:** o VAR positivo de t2 e t3 é descontado em até 8% e 15% para quem tem pouca experiência na NBA. O desconto cai linearmente e some aos 5.000 minutos de carreira, então quem já tem algumas temporadas, como Wembanyama, não é afetado.
+  - Efeito: os novatos caem de 2 a 5 posições. Acuff tem desconto de 13% em t3 e Flagg de 6%.
+- **Prêmio de estrela no % do teto:** a divisão é proporcional a valor^1,2 (`star_power`), porque uma estrela concentra num só lugar do elenco o que exigiria vários jogadores medianos. A ordem do ranking não muda.
+  - Wembanyama vale 39% do teto, Shai e Jokić 35%, e o 144º 6,7%.
+  - Com 1,35, Wembanyama iria a 46% e Shai a 41%, concentrado demais.
+- **Efeito de FG% e FT% no ranking:** novatos que arremessam muito e mal caem bastante. Acuff vai de 21º para 53º (40% em 22 arremessos por jogo), Caleb Wilson de 23º para 75º e Peterson de 33º para 62º. Bons arremessadores sobem: Knueppel vai de 44º para 19º. Giannis (64% nos lances livres) e Gobert também caem.

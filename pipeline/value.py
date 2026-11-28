@@ -14,11 +14,15 @@ Por temporada (horizonte):
   5. VAR (valor acima da reposição) = valor efetivo − valor efetivo do jogador na posição times × titulares + 1.
      Na liga do autor (24 × 6), a linha é o 145º jogador.
 
+Categorias: qualquer subconjunto das 9 (PTS, REB, AST, STL, BLK, 3PM, TOV, FG%, FT%), com peso por categoria.
+
 Valor dynasty = soma ponderada do VAR em t1, t2 e t3 pelos pesos da estratégia, mais um termo pequeno
-de valor residual para jovens (o que ainda devem render depois de t3).
+de valor residual para jovens (o que ainda devem render depois de t3). Incerteza: o VAR positivo de t2 e t3
+de quem tem pouca experiência na NBA é descontado (até 8% e 15%), e o desconto some aos 5.000 minutos de carreira.
 
 % do teto justo: o teto da liga (times × 100%) é repartido entre os jogadores de elenco, na proporção do valor
-dynasty acima do 361º jogador (o melhor fora dos elencos), em % do teto de um time. A spec original repartia só
+dynasty acima do 361º jogador (o melhor fora dos elencos) elevado a `star_power` (1,2): uma estrela concentra
+num só lugar do elenco o que exigiria vários jogadores medianos, por isso vale mais que o proporcional. A spec original repartia só
 entre os titulares (VAR acima do 145º), o que punha estrelas acima de 100% do teto (`cap_basis="titulares"`).
 Quem não tem valor acima do 361º vale o salário mínimo da liga (`min_salary_pct`). Ninguém passa de `max_salary_pct`
 (50% por padrão): o excedente é redistribuído entre os demais na mesma proporção.
@@ -37,6 +41,8 @@ PROCESSED = ROOT / "data" / "processed"
 RAW = ROOT / "data" / "raw"
 
 COUNTING = ["PTS", "REB", "AST", "STL", "BLK", "FG3M", "TOV"]
+ALL_CATS = ("PTS", "REB", "AST", "STL", "BLK", "FG3M", "TOV", "FG_PCT", "FT_PCT")   # as 9 categorias
+LABELS = {"FG3M": "3PM", "FG_PCT": "FG%", "FT_PCT": "FT%"}
 PERCENT = {"FG_PCT": ("FGM", "FGA"), "FT_PCT": ("FTM", "FTA")}
 NEGATIVE = {"TOV"}
 STRATEGIES = {
@@ -48,7 +54,7 @@ STRATEGIES = {
 
 @dataclass(frozen=True)
 class League:
-    categories: tuple = ("PTS", "REB", "AST", "STL", "BLK", "FG3M", "TOV")
+    categories: tuple = ALL_CATS                     # qualquer subconjunto das 9 (a liga escolhe)
     weights: dict = field(default_factory=dict)      # categoria -> peso (padrão 1,0; 0 = punt)
     teams: int = 24
     roster: int = 15
@@ -63,6 +69,9 @@ class League:
     z_knee: float = 2.0                              # a partir daqui, cada z-score extra vale menos...
     z_slope: float = 0.4                             # ...só esta fração (amortece especialistas de cauda longa)
     dynasty_availability: bool = True                # usar a disponibilidade de vários anos (gfrac_dyn)
+    uncertainty: tuple = (0.0, 0.08, 0.15)           # desconto máximo do VAR positivo em t1, t2, t3...
+    uncertainty_full_min: float = 5000.0             # ...que some ao chegar a este total de minutos na NBA
+    star_power: float = 1.2                          # % do teto ∝ valor^star_power: estrelas valem mais que o linear
 
     def w(self, c: str) -> float:
         return float(self.weights.get(c, 1.0))
@@ -160,6 +169,13 @@ def dynasty(proj: pd.DataFrame, lg: League) -> pd.DataFrame:
     for t in ("t1", "t2", "t3"):
         out[f"var_{t}"] = seasons[t]["var"]
         out[f"elenco_{t}"] = seasons[t]["acima_elenco"]
+    # incerteza: projeção longa de quem jogou pouco na NBA é menos confiável; só reduz VAR positivo
+    inexp = (1 - t1["min_carreira"] / lg.uncertainty_full_min).clip(0, 1) if "min_carreira" in t1 else 0.0
+    out["incerteza_t3"] = lg.uncertainty[2] * inexp
+    for u, t in zip(lg.uncertainty, ("t1", "t2", "t3")):
+        f = 1 - u * inexp
+        for col in (f"var_{t}", f"elenco_{t}"):
+            out[col] = np.where(out[col] > 0, out[col] * f, out[col])
     young = ((lg.residual_age - t3["idade_h"].astype(float)) / 4).clip(0, 1).fillna(0)
     out["residual"] = lg.residual_weight * out["var_t3"].clip(lower=0) * young
     out["valor_dynasty"] = sum(w * out[f"var_{t}"] for w, t in zip(hw, ("t1", "t2", "t3"))) + out["residual"]
@@ -171,7 +187,7 @@ def dynasty(proj: pd.DataFrame, lg: League) -> pd.DataFrame:
         basis = sum(w * out[f"elenco_{t}"] for w, t in zip(hw, ("t1", "t2", "t3"))) + out["residual"]
     else:
         basis = out["valor_dynasty"]
-    pos = basis.clip(lower=0)
+    pos = basis.clip(lower=0) ** lg.star_power
     out["pct_teto"] = np.where(pos > 0, cap_shares(pos, lg.teams * 100, lg.max_salary_pct), lg.min_salary_pct)
     out = out.drop(columns=[f"elenco_{t}" for t in ("t1", "t2", "t3")])
     out = out.sort_values("valor_dynasty", ascending=False)
@@ -193,9 +209,13 @@ def universe(proj: pd.DataFrame) -> pd.DataFrame:
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--estrategia", default="equilibrado", choices=list(STRATEGIES))
-    ap.add_argument("--percentuais", action="store_true", help="incluir FG% e FT%")
+    ap.add_argument("--categorias", default=",".join(ALL_CATS),
+                    help="categorias da liga, separadas por vírgula (padrão: as 9). Ex.: PTS,REB,AST,STL,BLK,FG3M,TOV")
     a = ap.parse_args(argv)
-    cats = League().categories + (("FG_PCT", "FT_PCT") if a.percentuais else ())
+    cats = tuple(c.strip() for c in a.categorias.split(",") if c.strip())
+    bad = [c for c in cats if c not in ALL_CATS]
+    if bad:
+        raise SystemExit(f"categoria desconhecida: {bad}; use {', '.join(ALL_CATS)}")
     lg = League(categories=cats, strategy=a.estrategia)
     proj = universe(pd.read_parquet(PROCESSED / "projections_model.parquet"))
     r = dynasty(proj, lg)

@@ -224,13 +224,15 @@ def project(history: pd.DataFrame, season_start: int, p: Params, curves: pd.Data
     g["min_cur"] = h[lag == 0].groupby("player_id")["min"].sum().reindex(g.index, fill_value=0)
     g["min_hist"] = h[lag > 0].groupby("player_id")["min"].sum().reindex(g.index, fill_value=0)
     g["novato"] = rookie.reindex(g.index, fill_value=False)
+    career = history[(history.season_start <= season_start) & history.player_id.isin(g.index)]
+    g["min_carreira"] = career.groupby("player_id")["min"].sum().reindex(g.index, fill_value=0)
 
     gdyn = dynasty_gfrac(h, lag, p, means).reindex(g.index)
     rows = []
     prev_mpg, prev_gf, prev_dyn = gl["mpg"], gl["gfrac"], gdyn
     for t in (1, 2, 3):
         b = g if t == 1 else gl      # t2 e t3 partem do ponto de partida "de longo prazo"
-        out = g[["nome", "time_atual", "idade", "min_cur", "min_hist", "novato"]].copy()
+        out = g[["nome", "time_atual", "idade", "min_cur", "min_hist", "novato", "min_carreira"]].copy()
         out["horizonte"] = f"t{t}"
         out["idade_h"] = g["idade"] + (t - 1)
         a0 = g["idade"].fillna(27)
