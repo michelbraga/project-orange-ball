@@ -190,7 +190,10 @@ def dynasty(proj: pd.DataFrame, lg: League) -> pd.DataFrame:
     pos = basis.clip(lower=0) ** lg.star_power
     out["pct_teto"] = np.where(pos > 0, cap_shares(pos, lg.teams * 100, lg.max_salary_pct), lg.min_salary_pct)
     out = out.drop(columns=[f"elenco_{t}" for t in ("t1", "t2", "t3")])
-    out = out.sort_values("valor_dynasty", ascending=False)
+    # empates (reservas no piso) desempatam pelo id em texto, igual ao site/value.js
+    # (a chave é arredondada a 9 casas para que ruído de ponto flutuante não troque a ordem entre as linguagens)
+    out = out.assign(_v=out["valor_dynasty"].round(9), _k=out.index.astype(str))
+    out = out.sort_values(["_v", "_k"], ascending=[False, True]).drop(columns=["_v", "_k"])
     out.insert(0, "rank", range(1, len(out) + 1))
     return out
 

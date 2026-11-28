@@ -1,0 +1,457 @@
+/* Orange Ball: interface do ranking. A valoração em si fica em value.js (igual ao pipeline/value.py). */
+(function () {
+  'use strict';
+  const V = window.OBValue;
+  const CFG_KEY = 'ob.liga.v1';
+  const SAL_KEY = 'ob.salarios.v1';
+  const VIEW_KEY = 'ob.vista.v1';
+
+  const CAT_LABEL = { PTS: 'PTS', REB: 'REB', AST: 'AST', STL: 'STL', BLK: 'BLK', FG3M: '3PM', TOV: 'TOV', FG_PCT: 'FG%', FT_PCT: 'FT%' };
+  const CAT_NAME = { PTS: 'Pontos', REB: 'Rebotes', AST: 'Assistências', STL: 'Roubos', BLK: 'Tocos', FG3M: 'Bolas de 3',
+    TOV: 'Turnovers', FG_PCT: 'Aproveitamento de arremessos', FT_PCT: 'Aproveitamento de lances livres' };
+  const STRAT_LABEL = { titulo: 'Brigando pelo título', equilibrado: 'Equilibrado', reconstrucao: 'Reconstruindo' };
+  const TIPO_LABEL = { troca: 'Troca', papel: 'Mudança de papel', lesao: 'Lesão', uso: 'Uso', prospecto: 'Prospecto', outro: 'Outro' };
+  const CONF_LABEL = { baixa: 'baixa', media: 'média', alta: 'alta' };
+
+  const state = { data: null, byId: {}, cfg: null, view: null, salaries: {}, cache: {} };
+
+  // ---------- utilidades ----------
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k === 'html') continue;           // nunca injetamos HTML
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid instanceof Node ? kid : String(kid));
+    return el;
+  }
+  const nf = (d) => new Intl.NumberFormat('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const F = { 0: nf(0), 1: nf(1), 2: nf(2) };
+  const fmt = (v, d = 1) => (v == null || !Number.isFinite(v) ? '—' : F[d].format(v));
+  const pct = (v, d = 1) => (v == null || !Number.isFinite(v) ? '—' : F[d].format(v * 100) + '%');
+  const store = {
+    get(k, fb) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? fb : v; } catch (e) { return fb; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* modo privado ou cota cheia: segue sem salvar */ } },
+  };
+  const norm = (s) => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+  // ---------- configuração da liga (validada: um valor estranho no navegador nunca quebra o site) ----------
+  const int = (v, lo, hi, fb) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= lo && n <= hi ? n : fb; };
+  function cleanCfg(c) {
+    const d = V.DEFAULTS;
+    c = c && typeof c === 'object' ? c : {};
+    const cats = Array.isArray(c.categories) ? V.ALL_CATS.filter((x) => c.categories.includes(x)) : d.categories.slice();
+    const weights = {};
+    for (const k of V.ALL_CATS) {
+      const w = Number((c.weights || {})[k]);
+      if (Number.isFinite(w) && w >= 0 && w <= 3 && w !== 1) weights[k] = w;
+    }
+    const teams = int(c.teams, 2, 40, d.teams);
+    const roster = int(c.roster, 5, 30, d.roster);
+    const starters = Math.min(int(c.starters, 1, 20, d.starters), roster);
+    const strategy = V.STRATEGIES[c.strategy] ? c.strategy : d.strategy;
+    let hw = null;
+    if (Array.isArray(c.horizonWeights) && c.horizonWeights.length === 3) {
+      const xs = c.horizonWeights.map(Number);
+      if (xs.every((x) => Number.isFinite(x) && x >= 0) && xs.some((x) => x > 0)) {
+        const s = xs.reduce((a, b) => a + b, 0);
+        hw = xs.map((x) => x / s);
+      }
+    }
+    return { categories: cats.length ? cats : d.categories.slice(), weights, teams, roster, starters, strategy,
+      horizonWeights: hw, showCap: c.showCap !== false };
+  }
+  function setCfg(patch) {
+    state.cfg = cleanCfg(Object.assign({}, state.cfg, patch));
+    store.set(CFG_KEY, state.cfg);
+    renderTable();
+    renderConfigSummary();
+  }
+  const valueCfg = () => {
+    const { showCap, ...rest } = state.cfg;
+    return rest;
+  };
+
+  function ranking(which) {
+    const key = (which || 'proj') + JSON.stringify(valueCfg());
+    if (!state.cache[key]) state.cache[key] = V.rank(state.data.jogadores, valueCfg(), which);
+    return state.cache[key];
+  }
+
+  // ---------- roteamento ----------
+  function route() {
+    const hash = location.hash.replace(/^#\/?/, '');
+    document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('on',
+      (a.dataset.nav === 'como' && hash.startsWith('como')) || (a.dataset.nav === 'ranking' && !hash.startsWith('como'))));
+    const app = document.getElementById('app');
+    app.replaceChildren();
+    if (hash.startsWith('jogador/')) renderPlayer(app, decodeURIComponent(hash.slice(8)));
+    else if (hash.startsWith('como-funciona')) renderHow(app);
+    else renderRanking(app);
+    window.scrollTo(0, 0);
+  }
+
+  // ---------- ranking ----------
+  let tableHost = null, summaryHost = null, countHost = null;
+
+  function renderRanking(app) {
+    app.append(
+      h('div', { class: 'headline' },
+        h('div', {},
+          h('h1', {}, 'Ranking dynasty'),
+          summaryHost = h('p', { class: 'muted small' })),
+        h('div', { class: 'tools' },
+          h('input', { type: 'search', placeholder: 'Buscar jogador ou time', 'aria-label': 'Buscar jogador ou time',
+            value: state.view.q || '', oninput: (e) => { state.view.q = e.target.value; renderTable(); } }),
+          viewToggle(),
+          countHost = h('span', { class: 'count' }))),
+      h('div', { class: 'layout' }, configPanel(), h('div', {}, tableHost = h('div', { class: 'tablewrap' }),
+        h('p', { class: 'hint' }, 'Valor = quanto o jogador rende acima do último titular da liga, somando as próximas temporadas pelos pesos da estratégia. ',
+          'As médias são a projeção para o restante da temporada. ', h('a', { href: '#/como-funciona' }, 'Como funciona')))));
+    renderConfigSummary();
+    renderTable();
+  }
+
+  function viewToggle() {
+    const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'O que mostrar nas colunas' });
+    for (const [k, label] of [['medias', 'Médias'], ['contrib', 'Contribuição']]) {
+      seg.append(h('button', { type: 'button', class: state.view.mode === k ? 'on' : '', 'aria-pressed': String(state.view.mode === k),
+        onclick: () => { state.view.mode = k; store.set(VIEW_KEY, state.view); seg.querySelectorAll('button').forEach((b) => {
+          const on = b.textContent === label; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); renderTable(); } }, label));
+    }
+    return seg;
+  }
+
+  function renderConfigSummary() {
+    if (!summaryHost) return;
+    const c = state.cfg;
+    const cats = c.categories.length === 9 ? '9 categorias' : c.categories.map((x) => CAT_LABEL[x]).join(', ');
+    summaryHost.textContent = `${c.teams} times · ${c.roster} no elenco · ${c.starters} titulares · ${cats} · ${STRAT_LABEL[c.strategy]}` +
+      (c.horizonWeights ? ' (pesos próprios)' : '');
+  }
+
+  function configPanel() {
+    const c = state.cfg;
+    const wrap = h('aside', { class: 'panel config', 'aria-label': 'Configuração da liga' });
+    const det = h('details', { open: window.matchMedia('(min-width: 901px)').matches || null });
+    det.append(h('summary', {}, 'Sua liga'));
+
+    // categorias
+    const cats = h('div', { class: 'cats' });
+    for (const k of V.ALL_CATS) {
+      const on = c.categories.includes(k);
+      const chip = h('label', { class: 'chip' + (on ? ' on' : ''), title: CAT_NAME[k] },
+        h('input', { type: 'checkbox', checked: on, onchange: (e) => {
+          const set = new Set(state.cfg.categories);
+          if (e.target.checked) set.add(k); else set.delete(k);
+          if (!set.size) { e.target.checked = true; return; }   // ao menos uma categoria
+          chip.classList.toggle('on', e.target.checked);
+          setCfg({ categories: V.ALL_CATS.filter((x) => set.has(x)) });
+        } }), CAT_LABEL[k]);
+      cats.append(chip);
+    }
+    det.append(h('div', { class: 'field' }, h('span', { class: 'lbl' }, 'Categorias'), cats));
+
+    // formato
+    const num = (key, label, lo, hi) => h('label', {}, label, h('input', { type: 'number', min: lo, max: hi, value: c[key], inputmode: 'numeric',
+      onchange: (e) => { setCfg({ [key]: e.target.value }); e.target.value = state.cfg[key]; } }));
+    det.append(h('div', { class: 'field' }, h('span', { class: 'lbl' }, 'Formato'),
+      h('div', { class: 'row3' }, num('teams', 'Times', 2, 40), num('roster', 'Elenco', 5, 30), num('starters', 'Titulares', 1, 20))));
+
+    // estratégia
+    const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Estratégia do seu time' });
+    for (const k of ['titulo', 'equilibrado', 'reconstrucao']) {
+      seg.append(h('button', { type: 'button', class: c.strategy === k && !c.horizonWeights ? 'on' : '', title: STRAT_LABEL[k],
+        onclick: () => { setCfg({ strategy: k, horizonWeights: null }); seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.title === STRAT_LABEL[k])); } },
+        { titulo: 'Título', equilibrado: 'Equilibrado', reconstrucao: 'Reconstrução' }[k]));
+    }
+    det.append(h('div', { class: 'field' }, h('span', { class: 'lbl' }, 'Estratégia do seu time'), seg,
+      h('p', { class: 'hint' }, 'Muda o peso desta temporada e das próximas no valor.')));
+
+    det.append(h('div', { class: 'field' }, h('label', { class: 'toggle' },
+      h('input', { type: 'checkbox', checked: c.showCap, onchange: (e) => setCfg({ showCap: e.target.checked }) }),
+      'Mostrar % do teto salarial')));
+
+    // modo avançado
+    const adv = h('details', {});
+    adv.append(h('summary', { class: 'small' }, 'Avançado'));
+    const wgrid = h('div', { class: 'weights' });
+    for (const k of V.ALL_CATS) {
+      wgrid.append(h('label', {}, CAT_LABEL[k], h('input', { type: 'number', min: 0, max: 3, step: 0.1,
+        value: c.weights[k] == null ? 1 : c.weights[k], onchange: (e) => { setCfg({ weights: Object.assign({}, state.cfg.weights, { [k]: e.target.value }) }); } })));
+    }
+    adv.append(h('div', { class: 'field' }, h('span', { class: 'lbl' }, 'Peso por categoria'), wgrid,
+      h('p', { class: 'hint' }, '0 = punt (a categoria não conta). 1 = padrão.')));
+    const hw = c.horizonWeights || V.STRATEGIES[c.strategy];
+    const hwInputs = [0, 1, 2].map((i) => h('input', { type: 'number', min: 0, max: 1, step: 0.05, value: Math.round(hw[i] * 100) / 100 }));
+    const applyHw = () => setCfg({ horizonWeights: hwInputs.map((x) => x.value) });
+    hwInputs.forEach((x) => x.addEventListener('change', applyHw));
+    adv.append(h('div', { class: 'field' }, h('span', { class: 'lbl' }, 'Peso de cada temporada'),
+      h('div', { class: 'row3' }, h('label', {}, 'Esta', hwInputs[0]), h('label', {}, 'Próxima', hwInputs[1]), h('label', {}, 'Seguinte', hwInputs[2])),
+      h('p', { class: 'hint' }, 'Os pesos são normalizados para somar 1. Escolher uma estratégia acima volta ao padrão dela.')));
+    det.append(adv);
+    det.append(h('div', { class: 'field' }, h('button', { class: 'btn', type: 'button', onclick: () => {
+      state.cfg = cleanCfg({}); store.set(CFG_KEY, state.cfg); route(); } }, 'Voltar ao padrão')));
+    wrap.append(det);
+    return wrap;
+  }
+
+  function columns() {
+    const c = state.cfg;
+    const cols = [
+      { key: 'rank', label: '#', cls: 'rank sticky1', get: (r) => r.rank },
+      { key: 'nome', label: 'Jogador', cls: 'l name sticky2', get: (r) => r.nome, text: true },
+      { key: 'valor', label: 'Valor', cls: 'value', get: (r) => r.valor_dynasty, fmt: (v) => fmt(v, 2) },
+    ];
+    if (c.showCap) cols.push({ key: 'teto', label: '% teto', get: (r) => r.pct_teto, fmt: (v) => fmt(v, 1) });
+    cols.push({ key: 'time', label: 'Time', cls: 'l', get: (r) => r.time, text: true },
+      { key: 'idade', label: 'Idade', get: (r) => r.idade, fmt: (v) => (v == null ? '—' : v) });
+    if (state.view.mode === 'contrib') {
+      for (const k of c.categories) cols.push({ key: 'z_' + k, label: CAT_LABEL[k], get: (r) => r.contrib[k], z: true });
+    } else {
+      cols.push({ key: 'MIN', label: 'MIN', get: (r) => state.byId[r.id].proj.t1.MIN, fmt: (v) => fmt(v, 1) });
+      for (const k of c.categories) {
+        if (k === 'FG_PCT') cols.push({ key: k, label: 'FG%', get: (r) => ratio(r.id, 'FGM', 'FGA'), fmt: (v) => pct(v, 1) });
+        else if (k === 'FT_PCT') cols.push({ key: k, label: 'FT%', get: (r) => ratio(r.id, 'FTM', 'FTA'), fmt: (v) => pct(v, 1) });
+        else cols.push({ key: k, label: CAT_LABEL[k], get: (r) => state.byId[r.id].proj.t1[k],
+          fmt: (v) => fmt(v, ['STL', 'BLK', 'FG3M', 'TOV'].includes(k) ? 2 : 1) });
+      }
+    }
+    return cols;
+  }
+  const ratio = (id, m, a) => { const t = state.byId[id].proj.t1; return t[a] ? t[m] / t[a] : null; };
+
+  function zCell(v) {
+    const a = Math.min(Math.abs(v) / 2.5, 1);
+    const color = v >= 0 ? `rgba(47,125,79,${0.12 + 0.45 * a})` : `rgba(179,54,31,${0.12 + 0.45 * a})`;
+    const s = h('span', { class: 'z' }, (v > 0 ? '+' : '') + fmt(v, 1));
+    s.style.background = color;
+    return s;
+  }
+
+  function renderTable() {
+    if (!tableHost) return;
+    const rows = ranking();
+    const cols = columns();
+    const q = norm(state.view.q);
+    let list = rows.filter((r) => !q || norm(r.nome).includes(q) || norm(r.time).includes(q));
+    const sc = cols.find((x) => x.key === state.view.sort) || cols[0];
+    if (sc.key !== 'rank') {
+      const dir = state.view.dir || (sc.text ? 1 : -1);
+      list = list.slice().sort((a, b) => {
+        const x = sc.get(a), y = sc.get(b);
+        if (sc.text) return dir * String(x).localeCompare(String(y), 'pt');
+        return dir * ((Number.isFinite(x) ? x : -1e9) - (Number.isFinite(y) ? y : -1e9));
+      });
+    } else if (state.view.dir === -1) list = list.slice().reverse();
+    countHost.textContent = `${list.length} jogadores`;
+
+    const thead = h('tr', {}, cols.map((col) => h('th', {
+      class: (col.cls || '').replace('name', '') + (col.key === sc.key ? ' sorted' : '') + (col.text ? ' l' : ''),
+      scope: 'col', 'aria-sort': col.key === sc.key ? ((state.view.dir || (col.text || col.key === 'rank' ? 1 : -1)) > 0 ? 'ascending' : 'descending') : null,
+      title: CAT_NAME[col.key.replace('z_', '')] || null,
+      onclick: () => {
+        if (state.view.sort === col.key) state.view.dir = -(state.view.dir || (col.text || col.key === 'rank' ? 1 : -1));
+        else { state.view.sort = col.key; state.view.dir = null; }
+        store.set(VIEW_KEY, state.view); renderTable();
+      } }, col.label, col.key === sc.key ? ((state.view.dir || (col.text || col.key === 'rank' ? 1 : -1)) > 0 ? ' ↑' : ' ↓') : '')));
+
+    const body = h('tbody');
+    const sal = state.salaries;
+    for (const r of list) {
+      const p = state.byId[r.id];
+      const tr = h('tr');
+      for (const col of cols) {
+        const v = col.get(r);
+        let cell;
+        if (col.key === 'nome') {
+          cell = h('td', { class: col.cls }, h('a', { href: '#/jogador/' + encodeURIComponent(r.id) }, r.nome),
+            p.ajustes ? h('span', { class: 'badge', title: 'Ajuste do analista: ' + p.ajustes.map((a) => a.nota_publica).join(' / ') }, 'A') : null,
+            (p.tags || []).slice(0, 2).map((t) => h('span', { class: 'tag' }, t.replace(/_/g, ' '))));
+        } else if (col.z) {
+          cell = h('td', {}, zCell(v));
+        } else if (col.key === 'teto' && sal[r.id] != null) {
+          const d = r.pct_teto - sal[r.id];
+          cell = h('td', { title: `Salário informado: ${fmt(sal[r.id], 1)}%` }, fmt(v, 1), ' ',
+            h('span', { class: d >= 0 ? 'cheap small' : 'pricey small' }, (d >= 0 ? '▲' : '▼')));
+        } else {
+          cell = h('td', { class: col.cls || '' }, col.fmt ? col.fmt(v) : (v == null ? '—' : v));
+        }
+        tr.append(cell);
+      }
+      body.append(tr);
+    }
+    const table = h('table', {}, h('caption', { class: 'muted small', style: 'text-align:left;padding:.5rem .6rem' },
+      state.view.mode === 'contrib' ? 'Contribuição de cada categoria no restante da temporada (z-score: 0 = média do pool, verde ajuda, vermelho atrapalha).'
+        : 'Médias por jogo projetadas para o restante da temporada.'), h('thead', {}, thead), body);
+    tableHost.replaceChildren(list.length ? table : h('p', { class: 'empty' }, 'Nenhum jogador encontrado.'));
+  }
+
+  // ---------- jogador ----------
+  function renderPlayer(app, id) {
+    const p = state.byId[id];
+    if (!p) { app.append(h('p', { class: 'error' }, 'Jogador não encontrado neste snapshot. '), h('a', { href: '#/' }, 'Voltar ao ranking')); return; }
+    const rows = ranking();
+    const r = rows.find((x) => x.id === id);
+    const c = state.cfg;
+    document.title = `${p.nome} · Orange Ball`;
+    app.append(h('a', { class: 'back', href: '#/' }, '← Ranking'));
+    app.append(h('div', { class: 'player-head' },
+      h('div', {}, h('h1', {}, p.nome), h('p', { class: 'muted' }, [p.time || 'Sem time', p.idade != null ? `${p.idade} anos` : null,
+        p.prospecto ? 'prospecto' : null].filter(Boolean).join(' · ')),
+        (p.tags || []).length ? h('p', {}, p.tags.map((t) => h('span', { class: 'tag' }, t.replace(/_/g, ' ')))) : null)));
+
+    const kpi = (k, v) => h('div', { class: 'kpi' }, h('div', { class: 'k' }, k), h('div', { class: 'v' }, v));
+    const kpis = h('div', { class: 'kpis' }, kpi('Posição', `${r.rank}º`), kpi('Valor dynasty', fmt(r.valor_dynasty, 2)));
+    if (c.showCap) kpis.append(kpi('% do teto', fmt(r.pct_teto, 1) + '%'));
+    app.append(kpis, h('p', { class: 'muted small' }, 'Na sua liga: ', summaryText()));
+
+    // ajuste do analista
+    if (p.ajustes && p.ajustes.length) {
+      app.append(h('h2', {}, 'Análise do Orange Ball'));
+      let before = null;
+      if (p.proj_modelo) before = ranking('proj_modelo').find((x) => x.id === id);
+      for (const a of p.ajustes) {
+        app.append(h('div', { class: 'note' }, h('p', {}, a.nota_publica),
+          h('p', { class: 'meta' }, `${TIPO_LABEL[a.tipo] || a.tipo} · confiança ${CONF_LABEL[a.confianca] || a.confianca} · ` +
+            `em ${dataBR(a.data)} · vale até ${dataBR(a.expira_em)}`)));
+      }
+      if (before) {
+        app.append(h('p', { class: 'small' }, 'Sem o ajuste, o modelo o colocaria em ', h('b', {}, `${before.rank}º`),
+          ` (valor ${fmt(before.valor_dynasty, 2)}${c.showCap ? `, ${fmt(before.pct_teto, 1)}% do teto` : ''}). Com o ajuste: `,
+          h('b', {}, `${r.rank}º`), ` (valor ${fmt(r.valor_dynasty, 2)}).`));
+      }
+    }
+
+    // projeção
+    const t1 = p.proj.t1;
+    app.append(h('h2', {}, 'Projeção para o restante da temporada'));
+    const pcols = ['MIN', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'FG3M', 'TOV'];
+    app.append(h('div', { class: 'tablewrap' }, h('table', {},
+      h('thead', {}, h('tr', {}, pcols.map((k) => h('th', { class: 'nosort' }, CAT_LABEL[k] || k)), h('th', { class: 'nosort' }, 'FG%'),
+        h('th', { class: 'nosort' }, 'FT%'), h('th', { class: 'nosort' }, '% dos jogos'))),
+      h('tbody', {}, h('tr', {}, pcols.map((k) => h('td', {}, fmt(t1[k], ['STL', 'BLK', 'FG3M', 'TOV'].includes(k) ? 2 : 1))),
+        h('td', {}, pct(t1.FGA ? t1.FGM / t1.FGA : null)), h('td', {}, pct(t1.FTA ? t1.FTM / t1.FTA : null)), h('td', {}, pct(t1.JOGOS, 0)))))));
+    app.append(h('p', { class: 'hint' }, 'O valor dynasty também considera as próximas duas temporadas e a disponibilidade dos últimos anos.'));
+
+    // contribuição
+    app.append(h('h2', {}, 'Onde ele ajuda o seu time'));
+    const bars = h('div', { class: 'bars' });
+    for (const k of c.categories) {
+      const v = r.contrib[k];
+      const w = Math.min(Math.abs(v) / 4, 1) * 50;
+      const fill = h('div', { class: 'fill' });
+      fill.style.left = v >= 0 ? '50%' : (50 - w) + '%';
+      fill.style.width = w + '%';
+      fill.style.background = v >= 0 ? 'var(--good)' : 'var(--bad)';
+      bars.append(h('div', { class: 'bar' }, h('span', { title: CAT_NAME[k] }, CAT_LABEL[k]), h('div', { class: 'track' }, h('div', { class: 'mid' }), fill),
+        h('span', { class: 'small' }, (v > 0 ? '+' : '') + fmt(v, 1))));
+    }
+    app.append(bars, h('p', { class: 'hint' }, 'z-score de cada categoria no restante da temporada, contra o pool da sua liga.'));
+
+    // histórico
+    if (p.historico && p.historico.length) {
+      app.append(h('h2', {}, 'Histórico'));
+      const hc = ['MIN', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'FG3M', 'TOV'];
+      app.append(h('div', { class: 'tablewrap' }, h('table', {},
+        h('thead', {}, h('tr', {}, h('th', { class: 'l nosort' }, 'Temporada'), h('th', { class: 'l nosort' }, 'Time'), h('th', { class: 'nosort' }, 'Jogos'),
+          hc.map((k) => h('th', { class: 'nosort' }, CAT_LABEL[k] || k)), h('th', { class: 'nosort' }, 'FG%'), h('th', { class: 'nosort' }, 'FT%'))),
+        h('tbody', {}, p.historico.slice().reverse().map((s) => h('tr', {}, h('td', { class: 'l' }, s.temporada), h('td', { class: 'l' }, s.times),
+          h('td', {}, s.jogos), hc.map((k) => h('td', {}, fmt(s[k], ['STL', 'BLK', 'FG3M', 'TOV'].includes(k) ? 2 : 1))),
+          h('td', {}, pct(s.FG_PCT)), h('td', {}, pct(s.FT_PCT))))))));
+      app.append(h('p', { class: 'hint' }, `A temporada ${state.data.temporada} vai até ${dataBR(state.data.data_corte)}.`));
+    }
+
+    // salário
+    if (c.showCap) {
+      app.append(h('h2', {}, 'Salário na sua liga'));
+      const out = h('span', { class: 'small' });
+      const show = () => {
+        const s = state.salaries[id];
+        if (s == null) { out.textContent = ''; return; }
+        const d = r.pct_teto - s;
+        out.className = 'small ' + (d >= 0 ? 'cheap' : 'pricey');
+        out.textContent = d >= 0 ? `Barato: vale ${fmt(d, 1)} p.p. a mais do que custa.` : `Caro: custa ${fmt(-d, 1)} p.p. a mais do que vale.`;
+      };
+      const input = h('input', { type: 'number', min: 0, max: 100, step: 0.1, value: state.salaries[id] ?? '', 'aria-label': 'Salário atual em % do teto',
+        onchange: (e) => {
+          const v = e.target.value === '' ? null : Math.min(Math.max(Number(e.target.value), 0), 100);
+          if (v == null || !Number.isFinite(v)) delete state.salaries[id]; else state.salaries[id] = v;
+          store.set(SAL_KEY, state.salaries); show();
+        } });
+      app.append(h('div', { class: 'salary' }, h('label', { class: 'small' }, 'Salário atual (% do teto de um time) ', input), out),
+        h('p', { class: 'hint' }, 'Fica salvo só neste navegador.'));
+      show();
+    }
+  }
+
+  const dataBR = (s) => { if (!s) return '—'; const [y, m, d] = String(s).slice(0, 10).split('-'); return `${d}/${m}/${y}`; };
+  function summaryText() {
+    const c = state.cfg;
+    return `${c.teams} times, ${c.roster} no elenco, ${c.starters} titulares, ` +
+      (c.categories.length === 9 ? '9 categorias' : c.categories.map((x) => CAT_LABEL[x]).join(', ')) + `, ${STRAT_LABEL[c.strategy]}.`;
+  }
+
+  // ---------- como funciona ----------
+  function renderHow(app) {
+    document.title = 'Como funciona · Orange Ball';
+    const d = state.data;
+    const S = (t, ...kids) => [h('h2', {}, t), ...kids];
+    const P = (...k) => h('p', {}, ...k);
+    app.append(h('div', { class: 'prose' },
+      h('h1', {}, 'Como funciona'),
+      P(`Projeções atualizadas com dados até ${dataBR(d.data_corte)} (temporada ${d.temporada}). O modelo roda uma vez por mês, com revisão humana antes de publicar.`),
+      ...S('1. Projeção estatística',
+        P('Para cada jogador, o modelo projeta separadamente a produção por 36 minutos em cada categoria, os minutos por jogo e a fração de jogos que ele deve disputar. ' +
+          'O ponto de partida combina a temporada atual com as três anteriores, dando mais peso ao que é mais recente, e puxa amostras pequenas para a média da liga.'),
+        P('A evolução com a idade vem de curvas aprendidas com o histórico da NBA desde 1983-84, sem a tendência de cada época (como o aumento das bolas de 3), ' +
+          'e os minutos levam em conta o papel atual e o quanto o time do jogador vence ou perde por muita diferença.'),
+        P('O modelo foi testado projetando temporadas passadas só com o que se sabia na época, e erra de 11% a 19% menos que repetir a última temporada ou a média das três últimas.')),
+      ...S('2. Análise humana',
+        P('Por cima do modelo, o Orange Ball registra ajustes para o que os números ainda não mostram: trocas, mudanças de papel, lesões e prospectos. ' +
+          'Cada ajuste tem data, validade e uma explicação pública, e aparece na página do jogador com o valor antes e depois.')),
+      ...S('3. Valor para a sua liga',
+        P('O ranking é recalculado no seu navegador com o formato da sua liga:'),
+        h('ul', {},
+          h('li', {}, 'Cada categoria vira um z-score: quanto o jogador está acima ou abaixo da média dos jogadores que estariam nos elencos da sua liga. ' +
+            'FG% e FT% contam pelo impacto, que pesa mais para quem arremessa mais. Valores muito extremos numa categoria só contam parcialmente, para não superestimar especialistas.'),
+          h('li', {}, 'Os jogos que o jogador deve perder são preenchidos por um reserva. Para o valor dynasty, a disponibilidade é a média de vários anos, para uma lesão recente pesar pouco.'),
+          h('li', {}, 'O valor é quanto ele rende acima do último titular da liga (times × titulares). Em ligas profundas, essa linha é mais baixa e jogadores medianos valem mais.'),
+          h('li', {}, 'O valor dynasty soma esta temporada e as duas próximas, com pesos que dependem da estratégia do seu time. Quem tem pouco tempo de NBA recebe um pequeno desconto de incerteza nas temporadas futuras.')),
+        h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Estratégia'), h('th', {}, 'Esta temporada'), h('th', {}, 'Próxima'), h('th', {}, 'Seguinte'))),
+          h('tbody', {}, Object.entries(V.STRATEGIES).map(([k, w]) => h('tr', {}, h('td', {}, STRAT_LABEL[k]), w.map((x) => h('td', {}, pct(x, 0)))))))),
+      ...S('4. % do teto salarial',
+        P('O teto de todos os times somados é repartido entre os jogadores que estariam nos elencos, na proporção do valor de cada um, com um pequeno prêmio para as estrelas ' +
+          '(um jogador que concentra o valor de vários num só lugar do elenco vale mais). Ninguém passa de 50% do teto de um time. ' +
+          'Informe o salário de um jogador na página dele para ver se ele está barato ou caro.')),
+      ...S('O que fica salvo',
+        P('A configuração da sua liga e os salários que você informar ficam só neste navegador. Não há conta nem login.'))));
+  }
+
+  // ---------- início ----------
+  async function start() {
+    state.cfg = cleanCfg(store.get(CFG_KEY, {}));
+    const v = store.get(VIEW_KEY, {});
+    state.view = { mode: v.mode === 'contrib' ? 'contrib' : 'medias', sort: typeof v.sort === 'string' ? v.sort : 'rank',
+      dir: v.dir === 1 || v.dir === -1 ? v.dir : null, q: '' };
+    const sal = store.get(SAL_KEY, {});
+    state.salaries = {};
+    for (const [k, x] of Object.entries(sal && typeof sal === 'object' ? sal : {})) if (Number.isFinite(Number(x))) state.salaries[k] = Number(x);
+    try {
+      const res = await fetch('data/current.json', { cache: 'no-cache' });
+      if (!res.ok) throw new Error(res.status);
+      state.data = await res.json();
+    } catch (e) {
+      document.getElementById('app').replaceChildren(h('p', { class: 'error' }, 'Não foi possível carregar as projeções. Tente recarregar a página.'));
+      return;
+    }
+    for (const p of state.data.jogadores) state.byId[p.id] = p;
+    document.getElementById('snapshot-date').textContent = `Dados até ${dataBR(state.data.data_corte)}.`;
+    window.addEventListener('hashchange', route);
+    route();
+  }
+  start();
+})();

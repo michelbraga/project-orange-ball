@@ -43,8 +43,27 @@ def _horizon(row) -> dict:
     return {k: (None if pd.isna(v) else round(float(v), 4)) for k, v in d.items()}
 
 
-def to_json(adjusted: pd.DataFrame, model: pd.DataFrame, valid: list[dict], asof: dt.date, season: str) -> dict:
+HIST_STATS = ["PTS", "REB", "AST", "STL", "BLK", "FG3M", "TOV"]
+
+
+def history(ps: pd.DataFrame, season_start: int, ids: set) -> dict:
+    """Médias por jogo das últimas 4 temporadas (a corrente até a data de corte) de cada jogador."""
+    h = ps[(ps.season_start >= season_start - 3) & (ps.season_start <= season_start) & ps.player_id.isin(ids)
+           & (ps.gp > 0)].sort_values("season_start")
+    out: dict = {}
+    for r in h.itertuples(index=False):
+        d = {"temporada": r.season, "times": r.times, "jogos": int(r.gp), "MIN": round(r.min / r.gp, 1)}
+        d.update({c: round(getattr(r, c) / r.gp, 2) for c in HIST_STATS})
+        d["FG_PCT"] = round(r.FGM / r.FGA, 3) if r.FGA else None
+        d["FT_PCT"] = round(r.FTM / r.FTA, 3) if r.FTA else None
+        out.setdefault(str(r.player_id), []).append(d)
+    return out
+
+
+def to_json(adjusted: pd.DataFrame, model: pd.DataFrame, valid: list[dict], asof: dt.date, season: str,
+            hist: dict | None = None) -> dict:
     players = []
+    hist = hist or {}
     model_idx = model.set_index(["player_id", "horizonte"])
     for pid, g in adjusted.groupby("player_id", sort=False):
         g = g.set_index("horizonte")
@@ -60,6 +79,7 @@ def to_json(adjusted: pd.DataFrame, model: pd.DataFrame, valid: list[dict], asof
             "min_carreira": round(float(t1.get("min_carreira", 0) or 0)),
             "tags": sorted({t for i in adj_ids for t in valid[i].get("tags", [])}),
             "proj": {h: _horizon(g.loc[h]) for h in ("t1", "t2", "t3") if h in g.index},
+            "historico": hist.get(str(pid), []),
         }
         if adj_ids:
             p["ajustes"] = [{k: (str(v) if isinstance(v, (dt.date, dt.datetime)) else v)
@@ -126,7 +146,9 @@ def main(argv: list[str] | None = None) -> None:
                          "Use --asof com outro mês, ou remova do git se for mesmo um erro.")
     season = f"{model_date.year if model_date.month >= 10 else model_date.year - 1}"
     season = f"{season}-{str(int(season) + 1)[-2:]}"
-    data = to_json(adjusted, model, checked.valid, model_date, season)
+    ps = pd.read_parquet(PROCESSED / "player_seasons.parquet")
+    hist = history(ps, int(season[:4]), set(adjusted.player_id))
+    data = to_json(adjusted, model, checked.valid, model_date, season, hist)
     out_dir.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     SITE_DATA.mkdir(parents=True, exist_ok=True)

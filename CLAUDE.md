@@ -407,3 +407,38 @@ Efeito no ranking:
 **Rotina mensal:** `make ingest` → `make model` → `make report` → editar `overlays/ajustes.yaml` → `make build` → `make preview` → `make publish` (testes e o que commitar) → commit e push.
 
 O primeiro snapshot (2026-11) foi gerado mas **não foi commitado**, à espera da revisão do autor.
+
+## 17. Resultado da Etapa 5 (2026-11-28)
+
+**Site estático em `site/`**, em HTML e JS puros, sem dependências nem build:
+- `value.js` é a valoração, uma tradução linha a linha de `pipeline/value.py`.
+- `app.js` é a interface: ranking, configuração da liga, página do jogador e "Como funciona", com navegação por `#/`.
+- `style.css` tem o visual, com tema escuro automático e layout responsivo.
+
+**Paridade JS × Python:** `tests/test_parity.py` roda `value.js` no V8 (pelo pacote `mini-racer`, sem Node) e o Python sobre os mesmos dados, e exige os mesmos valores (até 10⁻⁶) e a mesma ordem.
+- São 6 configurações de liga, em dados sintéticos e no snapshot publicado.
+- Os empates (reservas no piso) desempatam pelo id, e a chave de ordenação é arredondada a 9 casas nas duas linguagens.
+
+**O que o site tem:**
+- **Ranking:**
+  - busca e ordenação por qualquer coluna;
+  - "Médias" (projeção do restante da temporada) ou "Contribuição" (z-score por categoria, com cores);
+  - % do teto;
+  - selo "A" para jogadores com ajuste e as tags de cada um.
+- **Configuração da liga:**
+  - as 9 categorias (qualquer subconjunto), times, elenco e titulares;
+  - estratégia (título, equilibrado ou reconstrução);
+  - no modo avançado, peso por categoria (0 = punt) e pesos próprios das temporadas;
+  - fica salva no `localStorage` e é validada ao carregar, para um valor estranho nunca quebrar o site.
+- **Página do jogador:**
+  - posição, valor e % do teto na liga do usuário;
+  - a análise do Orange Ball, com nota, tipo, confiança, validade e o valor antes e depois do ajuste;
+  - a projeção do restante da temporada, a contribuição por categoria e o histórico de 4 temporadas;
+  - o salário informado pelo usuário, que diz se o jogador está barato ou caro.
+- **"Como funciona":** a metodologia em linguagem simples, com a data dos dados.
+- **Rodapé:** a fonte dos dados e o aviso de que o site não é afiliado à NBA.
+- **Estatísticas de t2 e t3 não aparecem** (decisão do autor). Elas só entram no valor.
+
+**Testado no navegador**, no desktop e no celular (375 px): sem erros no console. Um ajuste temporário de teste confirmou a nota, a tag e o "antes e depois", e foi removido em seguida.
+
+**JSON:** passou a incluir o histórico de 4 temporadas por jogador, ficando com ~650 KB (~120 KB comprimido).
