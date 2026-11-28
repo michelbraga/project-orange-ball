@@ -167,3 +167,16 @@ tbody tr.rowlink:hover td.name a::after { content: " ›"; }
   th, td { padding: .4rem .32rem; }
   .z { min-width: 2.6rem; padding: .05rem .2rem; }
 }
+
+/* faixa da liga em destaque */
+.panel.config { background: var(--accent-soft); border: 1px solid var(--accent); border-left-width: 4px; padding: .75rem 1rem; }
+.config .sumlabel { font-size: 1rem; color: var(--accent); display: inline-flex; align-items: center; gap: .4rem; }
+.config .sumlabel::before { content: "⚙"; font-size: 1.05rem; }
+.config .sumtext { color: var(--fg); font-weight: 500; }
+.config .editbtn { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.config .editbtn:hover { filter: brightness(1.08); }
+.config summary:hover .editbtn { filter: brightness(1.08); }
+.config .configgrid { border-top-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.config .chip { background: var(--panel); }
+.config input[type=number], .config .seg button { background: var(--panel); }
+.config .seg button.on { background: var(--accent); color: #fff; }
