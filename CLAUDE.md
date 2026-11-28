@@ -486,3 +486,11 @@ O primeiro snapshot (2026-11) foi gerado mas **não foi commitado**, à espera d
 **Atualização no meio do mês:** se o snapshot do mês já foi publicado, `make report` e `make build` usam a pasta `snapshots/AAAA-MM-DD/` (data de corte dos dados), sem sobrescrever o publicado. A primeira atualização foi `2026-11-27`, com dados até 27/11.
 
 **Ingestão:** jogadores que o endpoint `CommonPlayerInfo` nunca devolve (79635, 200603) ficam marcados com `.sem_dados` no cache e não são tentados de novo. Falhas de rede continuam sendo tentadas a cada execução.
+
+## 21. Estatísticas de acesso (2026-11-28)
+
+- **GoatCounter**: anônimo e sem cookies, por isso dispensa aviso de consentimento. Painel em https://michelbraga.goatcounter.com/ (conta do autor).
+- O site muda de tela pelo `#`, que o contador ignora. Por isso o `app.js` conta cada tela com um caminho próprio: `/` (ranking), `/jogador/<id>` (com o nome do jogador como título) e `/como-funciona`.
+- **Eventos**, contados uma vez por visita: `configurou-liga` e `filtro-tendencia`.
+- Acessos a partir de `localhost` não são contados.
+- A página "Como funciona" informa a coleta anônima.

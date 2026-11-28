@@ -67,6 +67,7 @@
   function setCfg(patch) {
     state.cfg = cleanCfg(Object.assign({}, state.cfg, patch));
     store.set(CFG_KEY, state.cfg);
+    gcEvent('configurou-liga', 'Mudou a configuração da liga');
     renderTable();
     renderConfigSummary();
   }
@@ -81,6 +82,28 @@
     return state.cache[key];
   }
 
+  // ---------- estatísticas (GoatCounter: anônimo, sem cookies) ----------
+  // O site muda de tela pelo "#", que o contador ignora; por isso cada tela é contada aqui, com um caminho próprio.
+  // O script do contador carrega de forma assíncrona: o que for contado antes dele fica numa fila curta.
+  const gcQueue = [];
+  function gc(opts) {
+    if (window.goatcounter && window.goatcounter.count) {
+      while (gcQueue.length) window.goatcounter.count(gcQueue.shift());
+      window.goatcounter.count(opts);
+    } else if (gcQueue.length < 20) gcQueue.push(opts);
+  }
+  // quando o script do contador terminar de carregar, envia o que ficou na fila (tenta por até 15 s)
+  (function flushWhenReady(tries) {
+    if (window.goatcounter && window.goatcounter.count) { while (gcQueue.length) window.goatcounter.count(gcQueue.shift()); return; }
+    if (tries > 0) setTimeout(() => flushWhenReady(tries - 1), 500);
+  })(30);
+  const gcOnce = new Set();
+  function gcEvent(name, title) {             // eventos contados uma vez por visita
+    if (gcOnce.has(name)) return;
+    gcOnce.add(name);
+    gc({ path: name, title: title || name, event: true });
+  }
+
   // ---------- roteamento ----------
   function route() {
     const hash = location.hash.replace(/^#\/?/, '');
@@ -88,9 +111,17 @@
       (a.dataset.nav === 'como' && hash.startsWith('como')) || (a.dataset.nav === 'ranking' && !hash.startsWith('como'))));
     const app = document.getElementById('app');
     app.replaceChildren();
-    if (hash.startsWith('jogador/')) renderPlayer(app, decodeURIComponent(hash.slice(8)));
-    else if (hash.startsWith('como-funciona')) renderHow(app);
-    else renderRanking(app);
+    if (hash.startsWith('jogador/')) {
+      const id = decodeURIComponent(hash.slice(8));
+      renderPlayer(app, id);
+      gc({ path: '/jogador/' + id, title: (state.byId[id] || {}).nome || 'Jogador não encontrado' });
+    } else if (hash.startsWith('como-funciona')) {
+      renderHow(app);
+      gc({ path: '/como-funciona', title: 'Como funciona' });
+    } else {
+      renderRanking(app);
+      gc({ path: '/', title: 'Ranking' });
+    }
     window.scrollTo(0, 0);
   }
 
@@ -352,6 +383,7 @@
         'aria-pressed': String(sel.has(lv)), title: `${up ? 'Em alta' : 'Em queda'}, nível ${n}: ${(up ? LEVEL_TEXT : LEVEL_TEXT_DOWN)[n]}`,
         onclick: () => {
           if (sel.has(lv)) sel.delete(lv); else sel.add(lv);
+          gcEvent('filtro-tendencia', 'Usou o filtro de tendência');
           state.view.trend = [...sel]; store.set(VIEW_KEY, state.view); renderTable();
         } }, triangles(n, up), h('span', { class: 'n' }, String(counts[lv] || 0))));
     }
@@ -565,7 +597,9 @@
         P('Na página do jogador, "Onde ele ajuda o seu time" compara cada categoria com os jogadores que estariam nos elencos da sua liga: ' +
           '"top 10%" quer dizer que ele é melhor que 90% deles naquela categoria.')),
       ...S('O que fica salvo',
-        P('A configuração da sua liga e os salários que você informar ficam só neste navegador. Não há conta nem login.'))));
+        P('A configuração da sua liga e os salários que você informar ficam só neste navegador. Não há conta nem login.'),
+        P('Contamos as visitas de forma anônima e sem cookies, com o GoatCounter: quais páginas são abertas, de onde veio o acesso ' +
+          'e o tipo de aparelho. Nada que identifique você.'))));
   }
 
   // ---------- início ----------
