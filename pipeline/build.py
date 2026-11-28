@@ -10,8 +10,9 @@ o valor antes e depois.
 Um snapshot já commitado no git é um snapshot publicado e nunca é sobrescrito (seção 8).
 
 Uso:
-  python -m pipeline.build                 # snapshot do mês atual
-  python -m pipeline.build --asof 2026-12-01
+  python -m pipeline.build                 # snapshot com a data de corte das projeções (make model)
+
+O snapshot vai para snapshots/AAAA-MM/; se o do mês já foi publicado, para snapshots/AAAA-MM-DD/.
 """
 from __future__ import annotations
 
@@ -26,6 +27,7 @@ import numpy as np
 import pandas as pd
 
 from pipeline import overlay
+from pipeline.trend import current_trends
 from pipeline.value import League, dynasty, universe
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -60,10 +62,19 @@ def history(ps: pd.DataFrame, season_start: int, ids: set) -> dict:
     return out
 
 
+def snapshot_dir(data_date: dt.date) -> Path:
+    """Pasta do snapshot: AAAA-MM; se a do mês já foi publicada, AAAA-MM-DD (atualização no meio do mês)."""
+    month = SNAPSHOTS / data_date.strftime("%Y-%m")
+    if (month / "projections.json").exists() and is_published(month / "projections.json"):
+        return SNAPSHOTS / data_date.strftime("%Y-%m-%d")
+    return month
+
+
 def to_json(adjusted: pd.DataFrame, model: pd.DataFrame, valid: list[dict], asof: dt.date, season: str,
-            hist: dict | None = None) -> dict:
+            hist: dict | None = None, trends: dict | None = None) -> dict:
     players = []
     hist = hist or {}
+    trends = trends or {}
     model_idx = model.set_index(["player_id", "horizonte"])
     for pid, g in adjusted.groupby("player_id", sort=False):
         g = g.set_index("horizonte")
@@ -81,6 +92,8 @@ def to_json(adjusted: pd.DataFrame, model: pd.DataFrame, valid: list[dict], asof
             "proj": {h: _horizon(g.loc[h]) for h in ("t1", "t2", "t3") if h in g.index},
             "historico": hist.get(str(pid), []),
         }
+        if str(pid) in trends:
+            p["tendencia"] = trends[str(pid)]
         if adj_ids:
             p["ajustes"] = [{k: (str(v) if isinstance(v, (dt.date, dt.datetime)) else v)
                              for k, v in valid[i].items() if k not in ("efeito", "player_id")}
@@ -138,17 +151,17 @@ def main(argv: list[str] | None = None) -> None:
     except overlay.OverlayError as e:
         raise SystemExit(str(e))
     adjusted = universe(adjusted)
-    month = a.asof.strftime("%Y-%m")
-    out_dir = SNAPSHOTS / month
+    out_dir = snapshot_dir(model_date)
     target = out_dir / "projections.json"
     if target.exists() and is_published(target):
-        raise SystemExit(f"{target.relative_to(ROOT)} já foi publicado (está no git) e não pode ser sobrescrito. "
-                         "Use --asof com outro mês, ou remova do git se for mesmo um erro.")
+        raise SystemExit(f"{target.relative_to(ROOT)} já foi publicado (está no git) e não pode ser sobrescrito.")
     season = f"{model_date.year if model_date.month >= 10 else model_date.year - 1}"
     season = f"{season}-{str(int(season) + 1)[-2:]}"
     ps = pd.read_parquet(PROCESSED / "player_seasons.parquet")
     hist = history(ps, int(season[:4]), set(adjusted.player_id))
-    data = to_json(adjusted, model, checked.valid, model_date, season, hist)
+    tr, _ = current_trends(ps, int(season[:4]), model_date)
+    trends = {str(r.player_id): {"nivel": int(r.nivel), "itens": r.itens} for r in tr.itertuples()}
+    data = to_json(adjusted, model, checked.valid, model_date, season, hist, trends)
     out_dir.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     SITE_DATA.mkdir(parents=True, exist_ok=True)

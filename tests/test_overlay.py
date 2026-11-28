@@ -100,3 +100,20 @@ def test_json_round_trip_keeps_projections_and_model_before_adjustment():
     back = from_json(data).set_index(["player_id", "horizonte"])
     assert back.loc[("1", "t1"), "pg_PTS"] == pytest.approx(out.set_index(["player_id", "horizonte"]).loc[(1, "t1"), "pg_PTS"])
     assert back.loc[("2", "t2"), "pg_FG_PCT"] == pytest.approx(0.5) or np.isfinite(back.loc[("2", "t2"), "pg_FG_PCT"])
+
+
+def test_trend_levels_and_turnovers_inverted():
+    from pipeline import trend as T
+    assert [T.level(n) for n in (0, 1, 2, 3, 4, 7, -1, -3, -5)] == [0, 1, 2, 2, 3, 3, -1, -2, -3]
+    th = pd.DataFrame([{"cat": c, "faixa": 0, "de": -np.inf, "ate": np.inf, "n": 100,
+                        "q025": -2.0, "q10": -1.0, "q90": 1.0, "q975": 2.0} for c in T.CATS])
+    cols = {}
+    for c in T.CATS:
+        cols.update({f"base_{c}": 10.0, f"antes_{c}": 10.0, f"agora_{c}": 10.0, f"d_{c}": 0.0})
+    pr = pd.DataFrame([cols, cols, cols], index=[1, 2, 3])
+    pr.loc[1, "d_PTS"] = 1.5                      # uma alta significativa -> nível 1
+    pr.loc[2, "d_PTS"], pr.loc[2, "d_AST"] = 2.5, 1.2   # uma absurda + uma significativa -> saldo 3 -> nível 2
+    pr.loc[3, "d_TOV"] = 2.5                      # turnovers subindo muito = queda absurda -> nível -2
+    out = T.classify(pr, th).set_index("player_id")
+    assert out.loc[1, "nivel"] == 1 and out.loc[2, "nivel"] == 2 and out.loc[3, "nivel"] == -2
+    assert out.loc[3, "itens"][0]["sentido"] == "queda"

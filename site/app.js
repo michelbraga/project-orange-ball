@@ -237,7 +237,11 @@
     const rows = ranking();
     const cols = columns();
     const q = norm(state.view.q);
+    const counts = {};
+    for (const r of rows) { const t = trend(state.byId[r.id]); if (t) counts[t.nivel] = (counts[t.nivel] || 0) + 1; }
+    const tsel = new Set(state.view.trend || []);
     let list = rows.filter((r) => !q || norm(r.nome).includes(q) || norm(r.time).includes(q));
+    if (tsel.size) list = list.filter((r) => { const t = trend(state.byId[r.id]); return t && tsel.has(t.nivel); });
     const sc = cols.find((x) => x.key === state.view.sort) || cols[0];
     if (sc.key !== 'rank') {
       const dir = state.view.dir || (sc.text ? 1 : -1);
@@ -288,12 +292,11 @@
     const table = h('table', {}, h('caption', { class: 'muted small', style: 'text-align:left;padding:.5rem .6rem' },
       state.view.mode === 'contrib' ? 'Contribuição de cada categoria no restante da temporada (z-score: 0 = média do pool, verde ajuda, vermelho atrapalha).'
         : 'Médias por jogo projetadas para o restante da temporada.'), h('thead', {}, thead), body);
-    tableHost.replaceChildren(list.length ? table : h('p', { class: 'empty' }, 'Nenhum jogador encontrado.'));
+    tableHost.replaceChildren(trendFilterBar(counts), list.length ? table : h('p', { class: 'empty' }, 'Nenhum jogador encontrado.'));
   }
 
-  // ---------- tendência: esta temporada × a anterior (mesmos limites do relatório mensal) ----------
-  const TREND = { PTS: 4, REB: 2, AST: 2, FG3M: 1, STL: 0.5, BLK: 0.5 };   // variação mínima por jogo
-  const TREND_MIN = 200;                                                   // minutos mínimos nesta temporada
+  // ---------- tendência (calculada no pipeline/trend.py; aqui só exibimos) ----------
+  // nivel: −3 a 3. Força de cada item: 1 = variação significativa, 2 = muito acima do normal.
   function prevSeasonLabel(t) { const y = Number(t.slice(0, 4)) - 1; return `${y}-${String(y + 1).slice(-2)}`; }
   function seasonPair(p) {
     const hs = p.historico || [];
@@ -301,38 +304,59 @@
     const prev = hs.find((x) => x.temporada === prevSeasonLabel(state.data.temporada));
     return cur && prev ? { cur, prev } : null;
   }
-  function trend(p) {
-    if (p._trend !== undefined) return p._trend;
-    const sp = seasonPair(p);
-    let t = null;
-    if (sp && sp.cur.jogos * sp.cur.MIN >= TREND_MIN) {
-      const up = [], down = [];
-      for (const [k, th] of Object.entries(TREND)) {
-        const d = sp.cur[k] - sp.prev[k];
-        const nd = ['STL', 'BLK', 'FG3M'].includes(k) ? 2 : 1;
-        const item = `${CAT_LABEL[k]} ${fmt(sp.prev[k], nd)} → ${fmt(sp.cur[k], nd)} (${d > 0 ? '+' : ''}${fmt(d, nd)})`;
-        if (d >= th) up.push(item); else if (d <= -th) down.push(item);
-      }
-      const dir = up.length > down.length ? 'up' : down.length > up.length ? 'down' : null;
-      t = dir ? { dir, up, down } : null;
+  const trend = (p) => p.tendencia || null;
+  const isPctCat = (k) => k === 'FG_PCT' || k === 'FT_PCT';
+  function trendItemText(it) {
+    const nd = ['STL', 'BLK', 'FG3M', 'TOV'].includes(it.cat) ? 2 : 1;
+    const f = (v) => (isPctCat(it.cat) ? fmt(v * 100, 1) + '%' : fmt(v, nd));
+    const d = it.agora - it.antes;
+    const dTxt = isPctCat(it.cat) ? `${d > 0 ? '+' : ''}${fmt(d * 100, 1)} p.p.` : `${d > 0 ? '+' : ''}${fmt(d, nd)}`;
+    return `${CAT_LABEL[it.cat]} ${f(it.antes)} → ${f(it.agora)} (${dTxt}${it.forca === 2 ? ', muito acima do normal' : ''})`;
+  }
+  const LEVEL_TEXT = { 1: 'uma melhora significativa', 2: 'várias melhoras, ou uma muito acima do normal', 3: 'melhoras fortes em várias categorias' };
+  const LEVEL_TEXT_DOWN = { 1: 'uma queda significativa', 2: 'várias quedas, ou uma muito acima do normal', 3: 'quedas fortes em várias categorias' };
+  function triangles(n, up) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    const w = 7 * n + (n - 1) * 1.5;
+    svg.setAttribute('viewBox', `0 0 ${w} 8`); svg.setAttribute('width', String(w * 1.6)); svg.setAttribute('height', '12.8');
+    svg.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < n; i++) {
+      const x = i * 8.5;
+      const poly = document.createElementNS(NS, 'polygon');
+      poly.setAttribute('points', up ? `${x},8 ${x + 7},8 ${x + 3.5},1` : `${x},1 ${x + 7},1 ${x + 3.5},8`);
+      poly.setAttribute('fill', 'currentColor');
+      svg.append(poly);
     }
-    p._trend = t;
-    return t;
+    return svg;
+  }
+  function trendLabel(t) {
+    const up = t.nivel > 0, n = Math.abs(t.nivel);
+    const main = t.itens.filter((x) => (x.sentido === 'alta') === up), other = t.itens.filter((x) => (x.sentido === 'alta') !== up);
+    return [`${up ? 'Em alta' : 'Em queda'} (nível ${n}: ${(up ? LEVEL_TEXT : LEVEL_TEXT_DOWN)[n]}) em relação à temporada passada:`,
+      ...main.map(trendItemText), ...other.map((x) => (up ? '(em queda) ' : '(em alta) ') + trendItemText(x))].join('\n');
   }
   function trendIcon(t) {
-    const up = t.dir === 'up';
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('viewBox', '0 0 16 16'); svg.setAttribute('width', '15'); svg.setAttribute('height', '15'); svg.setAttribute('aria-hidden', 'true');
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('d', up ? 'M1.5 12.5l4.5-4.5 3 3 5.5-6M10 5h4.5v4.5' : 'M1.5 3.5l4.5 4.5 3-3 5.5 6M10 11h4.5V6.5');
-    path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'currentColor'); path.setAttribute('stroke-width', '1.8');
-    path.setAttribute('stroke-linecap', 'round'); path.setAttribute('stroke-linejoin', 'round');
-    svg.append(path);
-    const main = up ? t.up : t.down, other = up ? t.down : t.up;
-    const lines = [up ? 'Em alta em relação à temporada passada:' : 'Em queda em relação à temporada passada:',
-      ...main, ...other.map((x) => (up ? '(em queda) ' : '(em alta) ') + x)];
-    const label = lines.join('\n');
-    return h('span', { class: 'trend ' + (up ? 'trend-up' : 'trend-down'), tabindex: '0', role: 'img', 'aria-label': label, title: label }, svg);
+    const label = trendLabel(t);
+    return h('span', { class: 'trend ' + (t.nivel > 0 ? 'trend-up' : 'trend-down'), tabindex: '0', role: 'img', 'aria-label': label, title: label },
+      triangles(Math.abs(t.nivel), t.nivel > 0));
+  }
+  const LEVELS = [-3, -2, -1, 1, 2, 3];
+  function trendFilterBar(counts) {
+    const sel = new Set(state.view.trend || []);
+    const bar = h('div', { class: 'trendbar', role: 'group', 'aria-label': 'Filtrar por tendência' },
+      h('span', { class: 'lbl' }, 'Tendência'));
+    for (const lv of LEVELS) {
+      const up = lv > 0, n = Math.abs(lv);
+      bar.append(h('button', { type: 'button', class: 'tbtn ' + (up ? 'trend-up' : 'trend-down') + (sel.has(lv) ? ' on' : ''),
+        'aria-pressed': String(sel.has(lv)), title: `${up ? 'Em alta' : 'Em queda'}, nível ${n}: ${(up ? LEVEL_TEXT : LEVEL_TEXT_DOWN)[n]}`,
+        onclick: () => {
+          if (sel.has(lv)) sel.delete(lv); else sel.add(lv);
+          state.view.trend = [...sel]; store.set(VIEW_KEY, state.view); renderTable();
+        } }, triangles(n, up), h('span', { class: 'n' }, String(counts[lv] || 0))));
+    }
+    if (sel.size) bar.append(h('button', { type: 'button', class: 'btn small', onclick: () => { state.view.trend = []; store.set(VIEW_KEY, state.view); renderTable(); } }, 'Limpar'));
+    return bar;
   }
 
   // percentil de cada categoria entre os jogadores que estariam nos elencos da liga (escala mais simples que o z-score)
@@ -440,17 +464,19 @@
         const a = sp.prev[k], b = sp.cur[k];
         const d = a == null || b == null ? null : b - a;
         const better = d == null ? null : (k === 'TOV' ? d < 0 : d > 0);
-        const strong = TREND[k] != null && d != null && Math.abs(d) >= TREND[k];
+        const item = t ? t.itens.find((x) => x.cat === k) : null;
+        const strong = !!item;
         const dTxt = d == null ? '—' : isPct(k) ? `${d > 0 ? '+' : ''}${fmt(d * 100, 1)} p.p.` : `${d > 0 ? '+' : ''}${fmt(d, ['STL', 'BLK', 'FG3M', 'TOV'].includes(k) ? 2 : 1)}`;
         return h('tr', { class: strong ? 'strong' : '' }, h('td', { class: 'l' }, CAT_NAME[k] || 'Minutos'), h('td', {}, show(k, a)), h('td', {}, show(k, b)),
-          h('td', { class: d == null || d === 0 ? '' : better ? 'cheap' : 'pricey' }, dTxt, strong ? (better ? ' ▲' : ' ▼') : ''));
+          h('td', { class: d == null || d === 0 ? '' : better ? 'cheap' : 'pricey' }, dTxt,
+            item ? ' ' + (item.sentido === 'alta' ? '▲' : '▼').repeat(item.forca) : ''));
       });
       app.append(h('div', { class: 'tablewrap' }, h('table', {},
         h('thead', {}, h('tr', {}, h('th', { class: 'l nosort' }, 'Por jogo'), h('th', { class: 'nosort' }, sp.prev.temporada),
           h('th', { class: 'nosort' }, `${sp.cur.temporada} (${sp.cur.jogos} jogos)`), h('th', { class: 'nosort' }, 'Variação'))),
         h('tbody', {}, rowsV))));
-      app.append(h('p', { class: 'hint' }, 'Em destaque (▲▼), as variações grandes que contam para o ícone de tendência: ' +
-        Object.entries(TREND).map(([k, v]) => `${fmt(v, 1)} em ${CAT_LABEL[k]}`).join(', ') + '. ' +
+      app.append(h('p', { class: 'hint' }, 'Em destaque, as variações fora do normal: ▲ ou ▼ = maior que a de 95% dos jogadores de nível parecido ' +
+        'na mesma altura da temporada, nos anos anteriores; ▲▲ ou ▼▼ = maior que a de 99%. ' +
         'Uma alta pode ser papel novo (tende a continuar) ou fase boa (tende a voltar ao normal).'));
     }
 
@@ -530,9 +556,12 @@
           '(um jogador que concentra o valor de vários num só lugar do elenco vale mais). Ninguém passa de 50% do cap de um time. ' +
           'Informe o salário de um jogador na página dele para ver se ele está barato ou caro.')),
       ...S('Tendência e pontos fortes',
-        P('A seta verde ao lado do nome indica que o jogador está rendendo bem mais que na temporada passada em mais categorias do que rende bem menos; a vermelha, o contrário. ' +
-          'Contam variações de pelo menos 4 pontos, 2 rebotes, 2 assistências, 1 bola de 3, 0,5 roubo ou 0,5 toco por jogo, com ao menos 200 minutos jogados nesta temporada. ' +
-          'Passe o mouse (ou toque) na seta para ver as categorias.'),
+        P('Os triângulos ao lado do nome mostram quem está rendendo muito acima (verdes, para cima) ou muito abaixo (vermelhos, para baixo) da temporada passada. ' +
+          'A régua é a variação típica: uma mudança só conta se for maior que a de 95% dos jogadores de nível parecido, na mesma altura da temporada, nos anos anteriores ' +
+          '(e "muito acima do normal" se for maior que a de 99%). Assim, +4 pontos pesa mais para quem faz 8 que para quem faz 33, e a régua é mais larga no começo da temporada, quando a amostra é pequena.'),
+        P('Um triângulo: uma melhora significativa. Dois: várias, ou uma muito acima do normal. Três: melhoras fortes em várias categorias. O mesmo vale para as quedas. ' +
+          'Contam as 9 categorias (turnovers ao contrário; FG% e FT% só para quem arremessa um volume razoável), com ao menos 200 minutos nesta temporada e 500 na anterior. ' +
+          'Clique nos triângulos acima da tabela para ver só os jogadores de cada nível; passe o mouse (ou toque) nos triângulos de um jogador para ver as categorias.'),
         P('Na página do jogador, "Onde ele ajuda o seu time" compara cada categoria com os jogadores que estariam nos elencos da sua liga: ' +
           '"top 10%" quer dizer que ele é melhor que 90% deles naquela categoria.')),
       ...S('O que fica salvo',

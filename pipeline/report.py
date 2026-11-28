@@ -4,7 +4,7 @@ Roda depois de `make model` e antes de o autor revisar os ajustes. Serve para ap
   1. maiores altas e quedas no ranking em relação ao último snapshot publicado (liga padrão);
   2. jogadores que trocaram de time;
   3. mudanças de papel: minutos por jogo e proporção de jogos como titular;
-  4. desempenho muito diferente da temporada anterior, por categoria;
+  4. tendência: desempenho muito diferente da temporada anterior (mesma régua do ícone do site);
   5. ajustes vencidos ou que vencem em até 30 dias;
   6. (fase 2) desvios entre projetado e realizado: ainda não implementado.
 
@@ -22,7 +22,8 @@ import numpy as np
 import pandas as pd
 
 from pipeline import overlay
-from pipeline.build import SNAPSHOTS, from_json
+from pipeline.build import SNAPSHOTS, from_json, snapshot_dir
+from pipeline.trend import CATS as TREND_CATS, current_trends
 from pipeline.value import League, dynasty, universe
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,12 +32,11 @@ PROCESSED = ROOT / "data" / "processed"
 ROLE_MPG_DELTA = 5.0        # minutos por jogo
 ROLE_GS_DELTA = 0.4         # proporção de jogos como titular
 MIN_CUR = 200               # minutos mínimos na temporada atual para entrar nas listas de papel e desempenho
-PERF = {"PTS": 4.0, "REB": 2.0, "AST": 2.0, "FG3M": 1.0, "STL": 0.5, "BLK": 0.5}   # variação mínima por jogo
 TOP = 15
 
 
-def previous_snapshot(month: str) -> tuple[str, dict] | None:
-    months = sorted(p.parent.name for p in SNAPSHOTS.glob("*/projections.json") if p.parent.name < month)
+def previous_snapshot(name: str) -> tuple[str, dict] | None:
+    months = sorted(p.parent.name for p in SNAPSHOTS.glob("*/projections.json") if p.parent.name < name)
     if not months:
         return None
     m = months[-1]
@@ -68,16 +68,13 @@ def season_compare(ps: pd.DataFrame, season_start: int) -> pd.DataFrame:
     out = pd.DataFrame({"nome": c["nome"], "time": c["time_atual"], "times": c["times"], "time_antes": l["time_atual"],
                         "min_cur": c["min"], "mpg_cur": c["min"] / c["gp"], "mpg_antes": l["min"] / l["gp"],
                         "gs_cur": c["gs"] / c["gp"], "gs_antes": l["gs"] / l["gp"]})
-    for k in PERF:
-        out[f"{k}_cur"] = c[k] / c["gp"]
-        out[f"{k}_antes"] = l[k] / l["gp"]
     return out
 
 
 def build_report(today: dt.date) -> str:
     model = pd.read_parquet(PROCESSED / "projections_model.parquet")
     asof = pd.Timestamp(model["asof"].iloc[0]).date()
-    month = today.strftime("%Y-%m")
+    month = snapshot_dir(asof).name
     items = overlay.load()
     try:
         checked = overlay.validate(items, set(model.player_id), today)
@@ -145,20 +142,28 @@ def build_report(today: dt.date) -> str:
                      "Δ min": "Δ min", "titular antes": "Titular antes", "titular agora": "Titular agora",
                      "posição": "Posição"}) if len(rl) else ["Nenhuma."]) + [""]
 
-    # 4. desempenho
-    L += ["## 4. Desempenho muito diferente da temporada passada", "",
-          "Variação por jogo acima de " + ", ".join(f"{fmt(v, 1)} em {k.replace('FG3M', '3PM')}" for k, v in PERF.items())
-          + f", com ao menos {MIN_CUR} minutos. Pode ser papel novo (persiste) ou sorte (tende a regredir).", ""]
-    pf = sc[sc.min_cur >= MIN_CUR].copy()
-    flags = []
-    for _, r in pf.iterrows():
-        f = [f"{k.replace('FG3M', '3PM')} {fmt(r[f'{k}_antes'])}→{fmt(r[f'{k}_cur'])}" for k, v in PERF.items()
-             if abs(r[f"{k}_cur"] - r[f"{k}_antes"]) >= v]
-        flags.append("; ".join(f))
-    pf["mudanças"] = flags
-    pf = pf[pf["mudanças"] != ""].sort_values("posição").head(40)
-    L += (table(pf, {"nome": "Jogador", "time": "Time", "mudanças": "Categorias", "posição": "Posição"})
-          if len(pf) else ["Nenhum."]) + [""]
+    # 4. desempenho (mesma régua do ícone de tendência do site: pipeline/trend.py)
+    L += ["## 4. Tendência: desempenho muito diferente da temporada passada", "",
+          "Mesma régua do ícone do site: uma variação conta se for maior que a de 95% dos jogadores de nível parecido, "
+          "na mesma altura da temporada, nos anos anteriores (▲▲/▼▼: maior que a de 99%). Nível 1: uma variação; "
+          "2: várias ou uma muito acima do normal; 3: fortes em várias. Pode ser papel novo (persiste) ou fase (regride).", ""]
+    tr, _ = current_trends(ps, season_start, asof)
+    if len(tr):
+        tr = tr.set_index("player_id").join(ranked).join(sc[["nome", "time"]], how="left")
+        tr["nome"] = tr["nome"].fillna(ps.drop_duplicates("player_id", keep="last").set_index("player_id")["nome"])
+        lab = lambda c: {"FG3M": "3PM", "FG_PCT": "FG%", "FT_PCT": "FT%"}.get(c, c)
+        def txt(it):
+            pctc = it["cat"] in ("FG_PCT", "FT_PCT")
+            f = (lambda v: f"{100 * v:.1f}%".replace(".", ",")) if pctc else (lambda v: fmt(v, 2 if it["cat"] in ("STL", "BLK", "FG3M", "TOV") else 1))
+            return f"{lab(it['cat'])} {f(it['antes'])}→{f(it['agora'])} {('▲' if it['sentido'] == 'alta' else '▼') * it['forca']}"
+        tr["categorias"] = tr["itens"].map(lambda xs: "; ".join(txt(x) for x in xs))
+        tr["Nível"] = tr["nivel"].map(lambda v: ("▲" if v > 0 else "▼") * abs(int(v)))
+        for title, part in (("### Em alta", tr[tr.nivel > 0]), ("### Em queda", tr[tr.nivel < 0])):
+            part = part.assign(o=-part.nivel.abs()).sort_values(["o", "posição"]).head(40)
+            L += [title, "", *(table(part, {"nome": "Jogador", "time": "Time", "Nível": "Nível", "categorias": "Categorias",
+                                            "posição": "Posição"}) if len(part) else ["Nenhum."]), ""]
+    else:
+        L += ["Nenhum.", ""]
 
     # 5. ajustes
     L += ["## 5. Ajustes do analista", ""]
@@ -178,7 +183,8 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--hoje", type=dt.date.fromisoformat, default=dt.date.today())
     a = ap.parse_args(argv)
     text = build_report(a.hoje)
-    out = SNAPSHOTS / a.hoje.strftime("%Y-%m") / "report.md"
+    asof = pd.Timestamp(pd.read_parquet(PROCESSED / "projections_model.parquet", columns=["asof"])["asof"].iloc[0]).date()
+    out = snapshot_dir(asof) / "report.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text, encoding="utf-8")
     print(f"{out.relative_to(ROOT)} escrito")

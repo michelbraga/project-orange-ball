@@ -59,16 +59,18 @@ def current_season_start(today: dt.date | None = None) -> int:
 
 def call(fn, what: str):
     """Chama um endpoint com pausa, novas tentativas e espera crescente."""
+    last = None
     for attempt in range(1, RETRIES + 1):
         try:
             time.sleep(PAUSE)
             return fn()
         except Exception as e:  # noqa: BLE001 - qualquer falha de rede/JSON merece nova tentativa
+            last = e
             wait = PAUSE * 2 ** attempt
             print(f"  ! {what}: tentativa {attempt}/{RETRIES} falhou ({type(e).__name__}); esperando {wait:.0f}s",
                   file=sys.stderr, flush=True)
             time.sleep(wait)
-    raise RuntimeError(f"Falhou depois de {RETRIES} tentativas: {what}")
+    raise RuntimeError(f"Falhou depois de {RETRIES} tentativas: {what}") from last
 
 
 def save(df: pd.DataFrame, path: Path) -> None:
@@ -122,7 +124,8 @@ def ingest_player_info() -> None:
         ids.update(pd.read_parquet(f, columns=["PLAYER_ID"]).PLAYER_ID.astype(int))
     cache = CACHE / "player_info"
     cache.mkdir(parents=True, exist_ok=True)
-    todo = sorted(i for i in ids if not (cache / f"{i}.json").exists())
+    # .sem_dados marca quem o endpoint nunca devolve (ex.: 79635, 200603): não tenta de novo a cada mês
+    todo = sorted(i for i in ids if not (cache / f"{i}.json").exists() and not (cache / f"{i}.sem_dados").exists())
     print(f"player info: {len(ids)} jogadores, {len(todo)} a baixar", flush=True)
     for n, pid in enumerate(todo, 1):
         try:
@@ -130,7 +133,11 @@ def ingest_player_info() -> None:
                 player_id=pid, timeout=TIMEOUT).get_data_frames()[0], f"player {pid}")
             rec = df.iloc[0].to_dict() if len(df) else {"PERSON_ID": pid}
         except RuntimeError as e:
-            print(f"  ! {e}; segue para o próximo (rode de novo para retomar)", file=sys.stderr)
+            if isinstance(e.__cause__, KeyError):      # o endpoint respondeu, mas sem os dados do jogador
+                (cache / f"{pid}.sem_dados").write_text(str(e))
+                print(f"  ! {e}; sem dados no endpoint, não será tentado de novo", file=sys.stderr)
+            else:                                       # falha de rede: tenta de novo na próxima execução
+                print(f"  ! {e}; segue para o próximo (rode de novo para retomar)", file=sys.stderr)
             continue
         (cache / f"{pid}.json").write_text(json.dumps(rec, default=str))
         if n % 100 == 0:

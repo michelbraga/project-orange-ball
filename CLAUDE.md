@@ -465,3 +465,24 @@ O primeiro snapshot (2026-11) foi gerado mas **não foi commitado**, à espera d
   - Mostra de quantos jogadores do pool da liga (times × elenco) ele é melhor em cada categoria, numa escala: Elite (top 10%), Muito bom, Bom, Na média, Abaixo da média, Fraco.
   - O `value.js` passou a informar quem está no pool (`pool_t1`).
   - O modo "Contribuição" da tabela principal continua em z-score.
+
+## 20. Tendência em 3 níveis e atualização no meio do mês (2026-11-28)
+
+**`pipeline/trend.py`** substitui os limites fixos da tendência. É usado pelo site (no JSON, campo `tendencia`) e pelo relatório mensal (seção 4), para os dois contarem a mesma história.
+- **Régua:** a variação típica de um ano para o outro, medida na mesma situação de hoje.
+  - Para cada temporada desde 2014-15, compara o que cada jogador fez até a mesma data do calendário com a temporada anterior inteira. Isso embute o ruído de uma amostra curta.
+  - Os jogadores são divididos em faixas (quintis) pelo nível da temporada anterior.
+- **O que conta:**
+  - variação significativa: além do percentil 95 (ou 5) → força 1;
+  - variação muito acima do normal: além do percentil 99 (ou 1) → força 2.
+  - Com limites de 90%, as 9 categorias marcavam 3 em cada 4 jogadores; com 95%/99%, cerca de metade.
+- **As 9 categorias:** turnovers contam ao contrário; FG% e FT% só com 5 FGA e 2 FTA por jogo nas duas temporadas. É preciso ter ao menos 200 minutos nesta temporada e 500 na anterior.
+- **Nível:** saldo = forças das altas − forças das quedas. Saldo 1 → nível 1; 2–3 → nível 2 (várias, ou uma muito acima do normal); 4+ → nível 3. O mesmo vale para as quedas.
+- **No site:**
+  - 1 a 3 triângulos (verdes para cima, vermelhos para baixo) ao lado do nome, com os detalhes ao passar o mouse;
+  - seis botões acima da tabela filtram por nível, com a contagem de cada um;
+  - a página do jogador marca as variações com ▲/▲▲.
+
+**Atualização no meio do mês:** se o snapshot do mês já foi publicado, `make report` e `make build` usam a pasta `snapshots/AAAA-MM-DD/` (data de corte dos dados), sem sobrescrever o publicado. A primeira atualização foi `2026-11-27`, com dados até 27/11.
+
+**Ingestão:** jogadores que o endpoint `CommonPlayerInfo` nunca devolve (79635, 200603) ficam marcados com `.sem_dados` no cache e não são tentados de novo. Falhas de rede continuam sendo tentadas a cada execução.

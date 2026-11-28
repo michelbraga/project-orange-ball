@@ -139,3 +139,13 @@ h2 .trend svg { width: 18px; height: 18px; }
 .pbar { grid-template-columns: 4rem 1fr 9rem; }
 .tier { white-space: nowrap; }
 tr.strong td { font-weight: 600; }
+
+/* filtro de tendência (acima da tabela) */
+.trendbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; padding: .55rem .6rem; border-bottom: 1px solid var(--line); }
+.trendbar .lbl { font-size: .75rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-right: .25rem; }
+.tbtn { display: inline-flex; align-items: center; gap: .35rem; font: inherit; font-size: .8rem; background: var(--bg); border: 1px solid var(--line);
+        border-radius: 999px; padding: .2rem .55rem; cursor: pointer; }
+.tbtn .n { color: var(--muted); font-variant-numeric: tabular-nums; }
+.tbtn.trend-up.on { border-color: var(--good); background: color-mix(in srgb, var(--good) 14%, transparent); }
+.tbtn.trend-down.on { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }
+.tbtn:hover { border-color: var(--muted); }
