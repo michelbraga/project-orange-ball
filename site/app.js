@@ -131,17 +131,16 @@
   function renderRanking(app) {
     app.append(
       h('div', { class: 'headline' },
-        h('div', {},
-          h('h1', {}, 'Ranking dynasty'),
-          summaryHost = h('p', { class: 'muted small' })),
+        h('h1', {}, 'Ranking dynasty'),
         h('div', { class: 'tools' },
           h('input', { type: 'search', placeholder: 'Buscar jogador ou time', 'aria-label': 'Buscar jogador ou time',
             value: state.view.q || '', oninput: (e) => { state.view.q = e.target.value; renderTable(); } }),
           viewToggle(),
           countHost = h('span', { class: 'count' }))),
-      h('div', { class: 'layout' }, configPanel(), h('div', {}, tableHost = h('div', { class: 'tablewrap' }),
-        h('p', { class: 'hint' }, 'Valor = quanto o jogador rende acima do último titular da liga, somando as próximas temporadas pelos pesos da estratégia. ',
-          'As médias são a projeção para o restante da temporada. ', h('a', { href: '#/como-funciona' }, 'Como funciona')))));
+      configPanel(),
+      tableHost = h('div', { class: 'tablewrap' }),
+      h('p', { class: 'hint' }, 'Valor = quanto o jogador rende acima do último titular da liga, somando as próximas temporadas pelos pesos da estratégia. ',
+        'As médias são a projeção para o restante da temporada. ', h('a', { href: '#/como-funciona' }, 'Como funciona')));
     renderConfigSummary();
     renderTable();
   }
@@ -166,9 +165,11 @@
 
   function configPanel() {
     const c = state.cfg;
-    const wrap = h('aside', { class: 'panel config', 'aria-label': 'Configuração da liga' });
-    const det = h('details', { open: window.matchMedia('(min-width: 901px)').matches || null });
-    det.append(h('summary', {}, 'Sua liga'));
+    // faixa no topo: resumo da liga sempre visível; os campos abrem abaixo, na largura inteira
+    const wrap = h('section', { class: 'panel config', 'aria-label': 'Configuração da liga' });
+    const det = h('details', {});
+    det.append(h('summary', {}, h('span', { class: 'sumlabel' }, 'Sua liga'),
+      summaryHost = h('span', { class: 'sumtext' }), h('span', { class: 'btn editbtn' }, 'Editar liga')));
 
     // categorias
     const cats = h('div', { class: 'cats' });
@@ -224,8 +225,14 @@
       h('div', { class: 'row3' }, h('label', {}, 'Esta', hwInputs[0]), h('label', {}, 'Próxima', hwInputs[1]), h('label', {}, 'Seguinte', hwInputs[2])),
       h('p', { class: 'hint' }, 'Os pesos são normalizados para somar 1. Escolher uma estratégia acima volta ao padrão dela.')));
     det.append(adv);
-    det.append(h('div', { class: 'field' }, h('button', { class: 'btn', type: 'button', onclick: () => {
-      state.cfg = cleanCfg({}); store.set(CFG_KEY, state.cfg); route(); } }, 'Voltar ao padrão')));
+    det.append(h('div', { class: 'field actions' },
+      h('button', { class: 'btn primary', type: 'button', onclick: () => { det.open = false; } }, 'Pronto'),
+      h('button', { class: 'btn', type: 'button', onclick: () => {
+        state.cfg = cleanCfg({}); store.set(CFG_KEY, state.cfg); route(); } }, 'Voltar ao padrão')));
+    // os campos ficam numa grade, lado a lado
+    const grid = h('div', { class: 'configgrid' });
+    [...det.children].slice(1).forEach((el) => grid.append(el));
+    det.append(grid);
     wrap.append(det);
     return wrap;
   }
@@ -237,7 +244,7 @@
       { key: 'nome', label: 'Jogador', cls: 'l name sticky2', get: (r) => r.nome, text: true },
       { key: 'valor', label: 'Valor', cls: 'value', get: (r) => r.valor_dynasty, fmt: (v) => fmt(v, 2) },
     ];
-    if (c.showCap) cols.push({ key: 'teto', label: '% justo do cap', get: (r) => r.pct_teto, fmt: (v) => fmt(v, 1) });
+    if (c.showCap) cols.push({ key: 'teto', label: '% cap', title: '% justo do cap: quanto do cap de um time faz sentido gastar no jogador', get: (r) => r.pct_teto, fmt: (v) => fmt(v, 1) });
     cols.push({ key: 'time', label: 'Time', cls: 'l', get: (r) => r.time, text: true },
       { key: 'idade', label: 'Idade', get: (r) => r.idade, fmt: (v) => (v == null ? '—' : v) });
     if (state.view.mode === 'contrib') {
@@ -290,7 +297,7 @@
     const thead = h('tr', {}, cols.map((col) => h('th', {
       class: (col.cls || '').replace('name', '') + (col.key === sc.key ? ' sorted' : '') + (col.text ? ' l' : ''),
       scope: 'col', 'aria-sort': col.key === sc.key ? ((state.view.dir || (col.text || col.key === 'rank' ? 1 : -1)) > 0 ? 'ascending' : 'descending') : null,
-      title: CAT_NAME[col.key.replace('z_', '')] || null,
+      title: col.title || CAT_NAME[col.key.replace('z_', '')] || null,
       onclick: () => {
         if (state.view.sort === col.key) state.view.dir = -(state.view.dir || (col.text || col.key === 'rank' ? 1 : -1));
         else { state.view.sort = col.key; state.view.dir = null; }

@@ -503,3 +503,12 @@ O primeiro snapshot (2026-11) foi gerado mas **não foi commitado**, à espera d
   - a legenda da tabela ganhou "**Clique em um jogador para ver a análise completa.**" na mesma frase, sem criar elemento novo;
   - a legenda saiu de dentro da tabela, para quebrar linha na largura da tela.
   - O efeito pode ser acompanhado no GoatCounter, pelas visitas a `/jogador/...`.
+
+## 23. Configuração no topo e tabela sem rolagem lateral (2026-11-28)
+
+- **A configuração da liga virou uma faixa recolhível no topo:** fica uma linha com "Sua liga", o resumo e o botão "Editar liga". Os campos abrem abaixo, lado a lado, na largura inteira, e "Pronto" fecha. Começa fechada.
+- **Tabela mais enxuta:**
+  - o cabeçalho "% justo do cap" virou "% cap", com o nome completo ao passar o mouse;
+  - o espaço entre colunas diminuiu;
+  - abaixo de 1100 px de largura, as margens da página também diminuem.
+- Com as 9 categorias, a tabela cabe sem rolagem lateral a partir de 1024 px de largura. No celular continua rolando de lado, com jogador e posição fixos à esquerda.
