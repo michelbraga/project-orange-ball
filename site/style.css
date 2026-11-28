@@ -149,3 +149,10 @@ tr.strong td { font-weight: 600; }
 .tbtn.trend-up.on { border-color: var(--good); background: color-mix(in srgb, var(--good) 14%, transparent); }
 .tbtn.trend-down.on { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }
 .tbtn:hover { border-color: var(--muted); }
+
+/* linha inteira clicável: o nome se comporta como link ao passar o mouse na linha */
+tr.rowlink { cursor: pointer; }
+tbody tr.rowlink:hover td.name a { color: var(--accent); text-decoration: underline; }
+tbody tr.rowlink:hover td.name a::after { content: " ›"; }
+.tcap { margin: 0; padding: .5rem .6rem; position: sticky; left: 0; max-width: min(100%, 100vw - 2rem); }
+.tcap b { font-weight: 600; color: var(--fg); }

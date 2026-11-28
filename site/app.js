@@ -245,9 +245,9 @@
     } else {
       cols.push({ key: 'MIN', label: 'MIN', get: (r) => state.byId[r.id].proj.t1.MIN, fmt: (v) => fmt(v, 1) });
       for (const k of c.categories) {
-        if (k === 'FG_PCT') cols.push({ key: k, label: 'FG%', get: (r) => ratio(r.id, 'FGM', 'FGA'), fmt: (v) => pct(v, 1) });
-        else if (k === 'FT_PCT') cols.push({ key: k, label: 'FT%', get: (r) => ratio(r.id, 'FTM', 'FTA'), fmt: (v) => pct(v, 1) });
-        else cols.push({ key: k, label: CAT_LABEL[k], get: (r) => state.byId[r.id].proj.t1[k],
+        if (k === 'FG_PCT') cols.push({ key: k, label: 'FG%', cat: k, get: (r) => ratio(r.id, 'FGM', 'FGA'), fmt: (v) => pct(v, 1) });
+        else if (k === 'FT_PCT') cols.push({ key: k, label: 'FT%', cat: k, get: (r) => ratio(r.id, 'FTM', 'FTA'), fmt: (v) => pct(v, 1) });
+        else cols.push({ key: k, label: CAT_LABEL[k], cat: k, get: (r) => state.byId[r.id].proj.t1[k],
           fmt: (v) => fmt(v, ['STL', 'BLK', 'FG3M', 'TOV'].includes(k) ? 2 : 1) });
       }
     }
@@ -255,11 +255,14 @@
   }
   const ratio = (id, m, a) => { const t = state.byId[id].proj.t1; return t[a] ? t[m] / t[a] : null; };
 
-  function zCell(v) {
+  // mesma escala de cor nos dois modos: verde = ajuda o time naquela categoria, vermelho = atrapalha
+  function zColor(v) {
     const a = Math.min(Math.abs(v) / 2.5, 1);
-    const color = v >= 0 ? `rgba(47,125,79,${0.12 + 0.45 * a})` : `rgba(179,54,31,${0.12 + 0.45 * a})`;
+    return v >= 0 ? `rgba(47,125,79,${0.12 + 0.45 * a})` : `rgba(179,54,31,${0.12 + 0.45 * a})`;
+  }
+  function zCell(v) {
     const s = h('span', { class: 'z' }, (v > 0 ? '+' : '') + fmt(v, 1));
-    s.style.background = color;
+    s.style.background = zColor(v);
     return s;
   }
 
@@ -298,7 +301,11 @@
     const sal = state.salaries;
     for (const r of list) {
       const p = state.byId[r.id];
-      const tr = h('tr');
+      // a linha inteira leva à página do jogador (o nome continua sendo o link, para teclado e "abrir em nova aba")
+      const tr = h('tr', { class: 'rowlink', onclick: (e) => {
+        if (e.target.closest('a, button, input') || window.getSelection().toString()) return;
+        location.hash = '#/jogador/' + encodeURIComponent(r.id);
+      } });
       for (const col of cols) {
         const v = col.get(r);
         let cell;
@@ -309,6 +316,12 @@
             (p.tags || []).slice(0, 2).map((t) => h('span', { class: 'tag' }, t.replace(/_/g, ' '))));
         } else if (col.z) {
           cell = h('td', {}, zCell(v));
+        } else if (col.cat) {
+          const z = r.contrib[col.cat];
+          const s = h('span', { class: 'z', title: `${CAT_NAME[col.cat]}: ${z >= 0 ? 'ajuda' : 'atrapalha'} o time (contribuição ${z > 0 ? '+' : ''}${fmt(z, 1)})` },
+            col.fmt ? col.fmt(v) : v);
+          s.style.background = zColor(z);
+          cell = h('td', {}, s);
         } else if (col.key === 'teto' && sal[r.id] != null) {
           const d = r.pct_teto - sal[r.id];
           cell = h('td', { title: `Salário informado: ${fmt(sal[r.id], 1)}%` }, fmt(v, 1), ' ',
@@ -320,10 +333,13 @@
       }
       body.append(tr);
     }
-    const table = h('table', {}, h('caption', { class: 'muted small', style: 'text-align:left;padding:.5rem .6rem' },
-      state.view.mode === 'contrib' ? 'Contribuição de cada categoria no restante da temporada (z-score: 0 = média do pool, verde ajuda, vermelho atrapalha).'
-        : 'Médias por jogo projetadas para o restante da temporada.'), h('thead', {}, thead), body);
-    tableHost.replaceChildren(trendFilterBar(counts), list.length ? table : h('p', { class: 'empty' }, 'Nenhum jogador encontrado.'));
+    const capText = state.view.mode === 'contrib'
+      ? 'Contribuição de cada categoria no restante da temporada (0 = média dos jogadores de elenco; verde ajuda, vermelho atrapalha). '
+      : 'Médias por jogo projetadas para o restante da temporada (verde ajuda o seu time, vermelho atrapalha). ';
+    const table = h('table', { 'aria-describedby': 'tcap' }, h('thead', {}, thead), body);
+    // a legenda fica fora da tabela para quebrar linha na largura da tela (a tabela pode rolar de lado)
+    const cap = h('p', { class: 'tcap muted small', id: 'tcap' }, capText, h('b', {}, 'Clique em um jogador para ver a análise completa.'));
+    tableHost.replaceChildren(trendFilterBar(counts), cap, list.length ? table : h('p', { class: 'empty' }, 'Nenhum jogador encontrado.'));
   }
 
   // ---------- tendência (calculada no pipeline/trend.py; aqui só exibimos) ----------

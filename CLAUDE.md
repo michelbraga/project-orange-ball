@@ -494,3 +494,12 @@ O primeiro snapshot (2026-11) foi gerado mas **não foi commitado**, à espera d
 - **Eventos**, contados uma vez por visita: `configurou-liga` e `filtro-tendencia`.
 - Acessos a partir de `localhost` não são contados.
 - A página "Como funciona" informa a coleta anônima.
+
+## 22. Tabela mais legível e convite ao clique (2026-11-28)
+
+- **Cores nas médias:** no modo "Médias", cada categoria ganha o fundo da contribuição do jogador naquela categoria, na mesma escala do modo "Contribuição" (verde ajuda, vermelho atrapalha). O valor exato aparece ao passar o mouse. Minutos não ganham cor.
+- **Página do jogador pouco visitada:**
+  - a **linha inteira** da tabela passou a ser clicável. Ao passar o mouse, o nome fica laranja, sublinhado e com "›". O nome continua sendo um link, para teclado e "abrir em nova aba";
+  - a legenda da tabela ganhou "**Clique em um jogador para ver a análise completa.**" na mesma frase, sem criar elemento novo;
+  - a legenda saiu de dentro da tabela, para quebrar linha na largura da tela.
+  - O efeito pode ser acompanhado no GoatCounter, pelas visitas a `/jogador/...`.
