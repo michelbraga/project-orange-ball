@@ -442,3 +442,12 @@ O primeiro snapshot (2026-11) foi gerado mas **não foi commitado**, à espera d
 **Testado no navegador**, no desktop e no celular (375 px): sem erros no console. Um ajuste temporário de teste confirmou a nota, a tag e o "antes e depois", e foi removido em seguida.
 
 **JSON:** passou a incluir o histórico de 4 temporadas por jogador, ficando com ~650 KB (~120 KB comprimido).
+
+## 18. Publicação (Etapa 6, 2026-11-28)
+
+- **Repositório público** (decisão do autor, para compartilhar com amigos e receber feedback): https://github.com/michelbraga/project-orange-ball
+- **Site:** https://michelbraga.github.io/project-orange-ball/, pelo GitHub Pages.
+  - O workflow `.github/workflows/pages.yml` publica a pasta `site/` a cada push na `main` que mexa em `site/`, ou manualmente com `gh workflow run pages.yml`.
+  - Ele não baixa dados nem roda o modelo: isso continua local, uma vez por mês.
+- **Privacidade:** antes de abrir o repositório, o histórico foi reescrito com o e-mail privado do GitHub (`…@users.noreply.github.com`). Este repositório está configurado com esse e-mail (`git config user.email`).
+- **Primeiro snapshot publicado:** 2026-11, com dados até 21/11/2026.
