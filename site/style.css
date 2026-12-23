@@ -295,3 +295,4 @@ tr.overrow td { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(
 .starter { width: 1.05rem; height: 1.05rem; margin: 0 .45rem 0 0; vertical-align: -.15em; accent-color: var(--accent); cursor: pointer; }
 .zonehead .seg { flex: none; }
 .zonehead .seg button { padding-left: .8rem; padding-right: .8rem; }
+.period { margin: .2rem 0 .8rem; }

@@ -528,7 +528,7 @@ Substitui o "sem login" e o "sem contas de usuário" das seções 1 e 10. As lis
 - Em localhost sem `config.js` preenchido, o login entra em **modo de teste** (dados no navegador). No site publicado sem `config.js`, aparece "em breve".
 
 **Nota de 0 a 100** (`site/matchup.js`; a escala mudou para melhor de 5, ver seção 29): chance de vencer uma rodada contra o titular médio da liga (média dos times × titulares melhores), com empate valendo meio. Na liga padrão, os 6 melhores jogadores dão 93, times de um draft equilibrado ficam entre 40 e 57 e o fundo da liga dá 0.
-- Usa a projeção do restante da temporada e um jogo por titular. Supõe que todos jogam; quem está há mais de 14 dias parado ganha um aviso.
+- Um jogo por titular. Usava a projeção do restante da temporada; desde a seção 30, usa as médias reais do período escolhido. Supõe que todos jogam; quem perdeu 3 ou mais jogos seguidos do time ganha um aviso (campo `fora` em `temporada.json`; antes eram 14 dias sem jogar).
 - Variância por jogo ≈ proporcional à média, com correlação entre categorias, medidas em 2023-26.
 - **Calibração** (`python -m pipeline.matchup_check`, 3.000 confrontos com jogos de 2024-26): previsto 65% → real 65%; 75% → 76%; 85% → 81%. As constantes usam as mesmas temporadas do teste, mas só descrevem a variação por jogo, não o resultado dos confrontos.
 
@@ -590,3 +590,10 @@ Substitui os pesos da seção 6.3, o valor residual e o desconto por minutos de 
   - Faixas da nota: 90 dominante, 75 muito forte, 60 acima da média, 40 na média, 25 abaixo, 10 fraco.
 - **Caixa ao lado do nome** marca ou desmarca o titular (no lugar dos botões ↑/↓). Arrastar continua funcionando. Com os titulares completos, marcar outro é recusado com aviso.
 - **Última linha só na tabela de titulares:** Total (padrão) ou Média, por um botão. FG% e FT% são sempre convertidos ÷ tentados. Se alguém não jogou no período, a linha diz quantos entraram na conta.
+
+## 30. Período vale para nota, gráficos e Confronto (2026-12-23)
+
+- O botão de período (temporada, último mês, última semana, último jogo) é comum às abas Meu time e Confronto e muda tabelas, nota, gráficos e chances. Começa em Temporada.
+- **A nota deixou de usar a projeção:** as contas usam as médias reais do período. A calibração da seção 24 foi feita com médias reais de 20 jogos ou mais, então vale para Temporada; períodos curtos são menos confiáveis.
+- **O titular médio usa o mesmo período,** mas quem são os titulares da liga (times × titulares) vem sempre da projeção. Escolher os melhores de uma semana ou de um jogo inflaria a régua, porque pegaria só quem teve sorte.
+- Quem não jogou no período entra com a média da temporada (ou com a projeção, se não jogou nenhuma vez), com aviso na tela.

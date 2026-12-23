@@ -35,23 +35,39 @@
   }
   const saved = () => (A.user && leagues && owner === A.user.id ? leagues : []);
   const info = (id) => K.state.sById[id] || K.state.byId[id] || { nome: 'Jogador fora da base', time: '' };
-  // linha usada nas contas: a projeção do restante da temporada; quem ainda não tem projeção entra com a média real
+  // período das estatísticas, comum às abas Meu time e Confronto: vale para tabelas, nota, gráficos e chances
+  let period = 'temporada';
+  const PERIOD_TEXT = { temporada: 'da temporada', mes: 'do último mês', semana: 'da última semana', jogo: 'do último jogo' };
+  const played = (id) => !!(K.state.sById[id] || {})[period];
+  // linha usada nas contas: médias reais do período; quem não jogou nele entra com a média da temporada, ou com a projeção
   function line(id) {
-    const p = K.state.byId[id];
-    if (p) return p.proj.t1;
-    return (K.state.sById[id] || {}).temporada || null;
+    const s = K.state.sById[id] || {}, p = K.state.byId[id];
+    return s[period] || s.temporada || (p ? p.proj.t1 : null);
   }
-  // a projeção supõe que o jogador joga: quem está parado há mais de duas semanas ganha um aviso
+  function periodSeg(onchange) {
+    const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Período das estatísticas' });
+    const paint = () => seg.replaceChildren(...K.WINDOWS.map(([k, label]) => h('button', { type: 'button', class: period === k ? 'on' : '', 'aria-pressed': String(period === k),
+      onclick: () => { period = k; paint(); onchange(); } }, label)));
+    paint();
+    return seg;
+  }
+  // aviso de quem não jogou no período e entrou na conta com outra média
+  function fillNote(ids) {
+    const out = [...new Set(ids)].filter((i) => !played(i));
+    return out.length ? h('p', { class: 'muted small' }, `${out.map((i) => info(i).nome).join(', ')}: sem jogos ${period === 'temporada' ? 'na temporada, conta pela projeção.' : 'no período, conta pela média da temporada.'}`) : null;
+  }
+  // as contas supõem que o jogador joga: quem perdeu os últimos 3 jogos do time (ou mais) ganha um aviso
   function absent(id) {
-    const p = K.state.sById[id], cut = (K.state.season || {}).data_corte;
-    if (!cut) return null;
-    const t = !p ? 'não jogou nesta temporada' : (new Date(cut) - new Date(p.ultimo.data)) / 864e5 > 14 ? `não joga desde ${K.dataBR(p.ultimo.data).slice(0, 5)}` : null;
+    const p = K.state.sById[id];
+    if (!K.state.season) return null;
+    const t = !p ? 'não jogou nesta temporada' : p.fora >= 3 ? `não joga desde ${K.dataBR(p.ultimo.data).slice(0, 5)}` : null;
     return t && h('span', { class: 'absent' }, t);
   }
   const lines = (ids) => ids.map(line).filter(Boolean);
-  // titular médio da liga: média dos melhores jogadores (times × titulares) nas categorias dela
+  // titular médio da liga: média, no período, dos melhores jogadores (times × titulares) nas categorias dela.
+  // Quem são eles vem sempre da projeção: escolher os melhores de uma semana ou de um jogo só inflaria a régua
   function reference(cfg) {
-    const key = JSON.stringify(cfg);
+    const key = period + JSON.stringify(cfg);
     if (!refs[key]) {
       const rows = K.V.rankSeason(K.state.data.jogadores.map((p) => Object.assign({ id: p.id }, p.proj.t1, { JOGOS_DYN: 1 })), cfg)
         .sort((a, b) => b.raw - a.raw).slice(0, cfg.teams * cfg.starters);
@@ -289,7 +305,7 @@
     else {
       const v = Math.round(s.score);
       left.append(h('div', { class: 'score' }, h('span', { class: 'num' }, String(v)), h('span', {}, h('b', {}, level(v)), h('span', { class: 'muted small' }, 'de 100 · 50 = titular médio da sua liga'))),
-        h('p', { class: 'muted small' }, `Chance de vencer uma melhor de 5 contra o time médio. Em uma rodada: vence ${K.pct(s.result.win, 0)}, empata ${K.pct(s.result.tie, 0)}.`));
+        h('p', { class: 'muted small' }, `Chance de vencer uma melhor de 5 contra o time médio, com os números ${PERIOD_TEXT[period]}. Em uma rodada: vence ${K.pct(s.result.win, 0)}, empata ${K.pct(s.result.tie, 0)}.`));
       if (changed && saved) { const x = v - Math.round(saved.score); left.append(h('p', { class: 'small ' + (x >= 0 ? 'cheap' : 'pricey') }, `${x > 0 ? '+' : ''}${x} em relação ao time titular salvo (${Math.round(saved.score)}).`)); }
       const order = cats.map((c) => [c, s.result.cats[c]]).sort((a, b) => half(b[1]) - half(a[1]));
       const names = (f) => order.filter(([, r]) => f(half(r))).map(([c]) => K.CAT_NAME[c].toLowerCase());
@@ -303,6 +319,7 @@
           h('span', { class: 'small tier ' + cl }, t));
       }), h('div', { class: 'bar pbar scale', 'aria-hidden': 'true' }, h('span', {}), h('div', { class: 'zones' }, at(h('span', {}, 'fraco'), WEAK / 2), at(h('span', {}, 'média'), .5), at(h('span', {}, 'forte'), (1 + STRONG) / 2)), h('span', {}))));
     }
+    if (s) left.append(fillNote(d) || '');
     if (guests.length) left.append(h('p', { class: 'small sim' }, h('b', {}, 'Simulação '), `com ${guests.map((i) => info(i).nome).join(', ')}, que você só monitora. Para salvar, leve para o seu time ou tire dos titulares.`));
     const saveBtn = btn('Salvar como time titular', async () => { const ids = d.slice(); if (await save(l, { titulares: ids }, msg, 'Time titular salvo.')) draw(); }, 'primary');
     saveBtn.disabled = !changed || d.length !== n || guests.length > 0;
@@ -313,20 +330,18 @@
   // ---------- 1. meu time ----------
   function renderRoster(app, l) {
     const cats = l.config.categories, msg = message(), host = h('div', {});
-    let win = 'temporada', swapping = null, sumBy = 'total';
+    let swapping = null, sumBy = 'total';
     const cut = K.state.season ? K.dataBR(K.state.season.data_corte) : '—';
-    const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Período das estatísticas' });
-    const drawSeg = () => seg.replaceChildren(...K.WINDOWS.map(([k, label]) => h('button', { type: 'button', class: win === k ? 'on' : '', 'aria-pressed': String(win === k),
-      onclick: () => { win = k; drawSeg(); draw(); } }, label)));
+    const seg = periodSeg(() => draw());
     const put = async (elenco, watch, ok) => { if (await saveTeam(l, elenco, watch, msg, ok)) { swapping = null; draw(); } };
     // cor: comparação com os jogadores de elenco da liga no mesmo período
     const colors = {};
     function contrib() {
-      if (!colors[win]) {
-        const rows = ((K.state.season || {}).jogadores || []).filter((p) => p[win]).map((p) => Object.assign({ id: p.id }, p[win], { JOGOS_DYN: 1 }));
-        colors[win] = Object.fromEntries((rows.length ? K.V.rankSeason(rows, l.config) : []).map((r) => [r.id, r.contrib]));
+      if (!colors[period]) {
+        const rows = ((K.state.season || {}).jogadores || []).filter((p) => p[period]).map((p) => Object.assign({ id: p.id }, p[period], { JOGOS_DYN: 1 }));
+        colors[period] = Object.fromEntries((rows.length ? K.V.rankSeason(rows, l.config) : []).map((r) => [r.id, r.contrib]));
       }
-      return colors[win];
+      return colors[period];
     }
     const seasonOf = (id) => K.state.sById[id] || {};
     function actions(id) {
@@ -352,21 +367,21 @@
     function table(ids, zone, label) {
       const z = contrib(), th = (t, cl) => h('th', { class: 'nosort ' + (cl || ''), scope: 'col' }, t);
       const rows = ids.map((id) => {
-        const p = seasonOf(id), s = p[win];
+        const p = seasonOf(id), s = p[period];
         return h('tr', { 'data-id': id }, h('td', { class: 'l name sticky2' }, grip(), starterBox(id, zone), playerLink(id), zone === 'titulares' && !l.elenco.includes(id) ? h('span', { class: 'tag' }, 'monitorado') : null, absent(id)),
           h('td', { class: 'l' }, info(id).time || '—'),
-          win === 'jogo' ? h('td', { class: 'l small nowrap' }, s ? `${K.dataBR(p.ultimo.data).slice(0, 5)} ${p.ultimo.partida.slice(4)}` : '—') : h('td', {}, s ? s.J : 0),
+          period === 'jogo' ? h('td', { class: 'l small nowrap' }, s ? `${K.dataBR(p.ultimo.data).slice(0, 5)} ${p.ultimo.partida.slice(4)}` : '—') : h('td', {}, s ? s.J : 0),
           h('td', {}, K.statText(s, 'MIN')),
           cats.map((c) => { const t = h('span', { class: 'z' }, K.statText(s, c)); if (s && z[id]) t.style.background = K.zColor(z[id][c]); return h('td', {}, t); }), actions(id));
       });
-      const played = ids.map((id) => seasonOf(id)[win]).filter(Boolean);
-      if (zone === 'titulares' && played.length) {
-        const avg = {}, by = sumBy === 'total' ? 1 : played.length;
-        for (const k of ['MIN', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'FG3M', 'TOV', 'FGM', 'FGA', 'FTM', 'FTA']) avg[k] = played.reduce((t, s) => t + s[k], 0) / by;
-        rows.push(h('tr', { class: 'strong' }, h('td', { class: 'l sticky2' }, sumBy === 'total' ? 'Total' : 'Média', played.length < ids.length ? h('span', { class: 'muted small' }, ` (${played.length} de ${ids.length} jogaram)`) : null), h('td', {}), h('td', {}), h('td', {}, K.statText(avg, 'MIN')), cats.map((c) => h('td', {}, K.statText(avg, c))), h('td', {})));
+      const lived = ids.map((id) => seasonOf(id)[period]).filter(Boolean);
+      if (zone === 'titulares' && lived.length) {
+        const avg = {}, by = sumBy === 'total' ? 1 : lived.length;
+        for (const k of ['MIN', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'FG3M', 'TOV', 'FGM', 'FGA', 'FTM', 'FTA']) avg[k] = lived.reduce((t, s) => t + s[k], 0) / by;
+        rows.push(h('tr', { class: 'strong' }, h('td', { class: 'l sticky2' }, sumBy === 'total' ? 'Total' : 'Média', lived.length < ids.length ? h('span', { class: 'muted small' }, ` (${lived.length} de ${ids.length} jogaram)`) : null), h('td', {}), h('td', {}), h('td', {}, K.statText(avg, 'MIN')), cats.map((c) => h('td', {}, K.statText(avg, c))), h('td', {})));
       }
       return h('div', { class: 'tablewrap roster' }, h('table', { 'aria-label': label },
-        h('thead', {}, h('tr', {}, th('Jogador', 'l sticky2'), th('Time', 'l'), win === 'jogo' ? th('Partida', 'l gamecol') : th('J'), th('MIN'), cats.map((c) => th(K.CAT_LABEL[c])), th('', 'actscol'))),
+        h('thead', {}, h('tr', {}, th('Jogador', 'l sticky2'), th('Time', 'l'), period === 'jogo' ? th('Partida', 'l gamecol') : th('J'), th('MIN'), cats.map((c) => th(K.CAT_LABEL[c])), th('', 'actscol'))),
         h('tbody', {}, rows)));
     }
     function area(zone, title, count, ids, empty, tool) {
@@ -379,8 +394,9 @@
         swapping ? h('div', { class: 'note swap' }, h('p', {}, 'Quem entra no lugar de ', h('b', {}, info(swapping).nome), '?'),
           picker('Buscar o jogador que chega', () => l.elenco, (id) => put(l.elenco.map((i) => (i === swapping ? id : i)), l.monitorados, `${info(id).nome} entrou no time.`)),
           btn('Cancelar', () => { swapping = null; draw(); })) : '',
+        h('div', { class: 'tools period' }, seg, h('span', { class: 'muted small' }, 'O período muda a nota, os gráficos e as tabelas.')),
         strengthPanel(l, msg, draw),
-        h('div', { class: 'tools' }, seg, h('span', { class: 'muted small' }, 'Marque a caixa ao lado do nome ou arraste entre as áreas para testar titulares.')),
+        h('p', { class: 'muted small' }, 'Marque a caixa ao lado do nome ou arraste entre as áreas para testar titulares.'),
         area('titulares', 'Titulares', `${q.titulares.length} de ${n}`, q.titulares, 'Marque a caixa ao lado do nome de um jogador ou arraste-o para cá.', q.titulares.length ? sumToggle() : null),
         area('time', 'Meu time', `${l.elenco.length} de ${l.config.roster} no elenco`, q.time,
           l.elenco.length ? 'Todo o elenco está nos titulares.' : 'Busque os jogadores pelo nome para montar o seu time.',
@@ -390,9 +406,9 @@
           l.monitorados.length >= MAX_WATCH ? h('span', { class: 'muted small' }, `Limite de ${MAX_WATCH} jogadores.`)
             : picker('Monitorar jogador', () => [...l.elenco, ...l.monitorados], (id) => put(l.elenco, [...l.monitorados, id], `${info(id).nome} está sendo monitorado.`))),
         h('p', { class: 'hint' }, `Médias reais por jogo, com jogos até ${cut}. Último mês = 30 dias; última semana = 7 dias. `,
-          'Verde e vermelho comparam com os jogadores de elenco da sua liga no mesmo período. O gráfico de força usa a projeção para o restante da temporada.'));
+          'Verde e vermelho comparam com os jogadores de elenco da sua liga no mesmo período. A nota compara com a média dos titulares da liga no mesmo período. Períodos curtos oscilam muito.'));
     }
-    drawSeg(); draw();
+    draw();
     dragging(host, (id, zone, over) => move(l, id, zone, over, msg, draw));
     msg.classList.add('flag');
     app.append(msg, host);
@@ -405,6 +421,7 @@
       app.append(h('p', {}, `Salve um time titular com ${n} jogadores para simular um confronto.`), h('a', { class: 'btn primary', href: `#/liga/${l.id}/time` }, 'Ir para Meu time'));
       return;
     }
+    const seg = periodSeg(() => draw());
     const put = async (adversario) => { if (await save(l, { adversario }, msg, '')) draw(); };
     function draw() {
       const opp = l.adversario, ready = opp.length === n && lines(opp).length === n;
@@ -413,7 +430,7 @@
       const theirs = h('div', { class: 'panel' }, h('h3', {}, `Adversário (${opp.length} de ${n})`),
         h('ul', { class: 'names' }, opp.map((i) => h('li', {}, playerLink(i), absent(i), ' ', h('button', { type: 'button', class: 'x', 'aria-label': `Tirar ${info(i).nome}`, onclick: () => put(opp.filter((j) => j !== i)) }, '×')))),
         opp.length < n ? picker('Adicionar titular do adversário', () => [...l.titulares, ...opp, ...K.state.data.jogadores.filter((p) => !line(p.id)).map((p) => p.id)], (id) => put([...opp, id])) : btn('Limpar', () => put([]), 'small'));
-      host.replaceChildren(h('div', { class: 'two' }, mine, theirs), msg);
+      host.replaceChildren(h('div', { class: 'tools period' }, seg, h('span', { class: 'muted small' }, 'As chances usam as médias do período.')), h('div', { class: 'two' }, mine, theirs), msg);
       if (!ready) { host.append(h('p', { class: 'muted' }, `Monte o adversário com ${n} jogadores para ver as chances.`)); return; }
       const r = M.compare(lines(l.titulares), lines(opp), cats, 10000);
       const P = (x) => (x > .99 ? '>99%' : x < .01 ? '<1%' : K.pct(x, 0));
@@ -423,11 +440,11 @@
       };
       const exp = cats.reduce((t, c) => t + r.cats[c].win, 0), expB = cats.reduce((t, c) => t + r.cats[c].loss, 0);
       host.append(h('div', { class: 'panel verdict' }, h('div', { class: 'score' }, h('span', { class: 'num' }, P(r.win)), h('span', {}, h('b', {}, 'de chance de vencer a rodada'),
-        h('span', { class: 'muted small' }, `Empate ${P(r.tie)} · derrota ${P(r.loss)} · placar médio ${K.fmt(exp)} × ${K.fmt(expB)} categorias`))), split(r)),
+        h('span', { class: 'muted small' }, `Empate ${P(r.tie)} · derrota ${P(r.loss)} · placar médio ${K.fmt(exp)} × ${K.fmt(expB)} categorias`))), split(r), fillNote([...l.titulares, ...opp])),
         h('div', { class: 'tablewrap' }, h('table', { class: 'match' }, h('thead', {}, h('tr', {}, ['Categoria', 'Você', 'Adversário', 'Chance de vencer', 'Empate', ''].map((t, i) => h('th', { class: 'nosort' + (i ? '' : ' l') }, t)))),
           h('tbody', {}, cats.map((c) => { const x = r.cats[c]; return h('tr', {}, h('td', { class: 'l' }, K.CAT_NAME[c]), h('td', {}, teamText(c, x.a)), h('td', {}, teamText(c, x.b)),
             h('td', {}, h('b', {}, P(x.win))), h('td', { class: 'muted' }, P(x.tie)), h('td', { class: 'splitcell' }, split(x))); })))),
-        h('p', { class: 'hint' }, 'Totais esperados dos titulares em uma rodada (um jogo por jogador), pela projeção do restante da temporada. Em turnovers, vence quem comete menos. ',
+        h('p', { class: 'hint' }, `Totais esperados dos titulares em uma rodada (um jogo por jogador), pelos números ${PERIOD_TEXT[period]}. Em turnovers, vence quem comete menos. `,
           'A conta supõe que todos jogam.'));
     }
     draw(); app.append(host);

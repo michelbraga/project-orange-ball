@@ -39,6 +39,8 @@ def build(logs: pd.DataFrame, season: str, ages: dict | None = None) -> dict:
     d["GAME_DATE"] = pd.to_datetime(d["GAME_DATE"])
     last = d["GAME_DATE"].max()
     team_games = d.groupby("TEAM_ABBREVIATION")["GAME_ID"].nunique()
+    team_dates = d.drop_duplicates(["TEAM_ABBREVIATION", "GAME_ID"]).groupby("TEAM_ABBREVIATION")["GAME_DATE"]
+    team_dates = {t: x.to_numpy() for t, x in team_dates}
     d = d[d["MIN"] > 0].sort_values(["GAME_DATE", "GAME_ID"])
     latest = d.groupby("PLAYER_ID").tail(1).set_index("PLAYER_ID")
     frames = {"temporada": _means(d)}
@@ -51,6 +53,7 @@ def build(logs: pd.DataFrame, season: str, ages: dict | None = None) -> dict:
     for pid, r in latest.iterrows():
         p = {"id": str(pid), "nome": r["PLAYER_NAME"], "time": r["TEAM_ABBREVIATION"], "idade": ages.get(str(pid)),
              "jogos_time": int(team_games[r["TEAM_ABBREVIATION"]]),
+             "fora": int((team_dates[r["TEAM_ABBREVIATION"]] > r["GAME_DATE"].to_datetime64()).sum()),   # jogos seguidos que perdeu
              "ultimo": {"data": r["GAME_DATE"].date().isoformat(), "partida": r["MATCHUP"], "resultado": r["WL"]}}
         for k in frames:
             if pid in records[k]:

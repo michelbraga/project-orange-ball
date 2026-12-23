@@ -98,3 +98,4 @@ def test_windows_and_games_without_playing():
     assert (p["mes"]["J"], p["mes"]["PTS"]) == (2, 25)
     assert (p["semana"]["J"], p["semana"]["PTS"]) == (1, 30)
     assert p["ultimo"]["data"] == "2026-12-20" and p["jogo"]["PTS"] == 30
+    assert p["fora"] == 1                                              # o time jogou uma vez depois do último jogo dele

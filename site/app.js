@@ -741,12 +741,12 @@
           '"top 10%" quer dizer que ele é melhor que 90% deles naquela categoria.')),
       ...S('As três listas',
         P('Ranking da temporada: o que cada jogador já fez, com as médias reais e os jogos que perdeu. Projeção: o que esperar até o fim desta temporada. ' +
-          'Dynasty: esta temporada e as duas próximas. As três usam a mesma conta de valor e a mesma configuração de liga.')),
+          'Dynasty: esta temporada e as cinco próximas. As três usam a mesma conta de valor e a mesma configuração de liga.')),
       ...S('Força do time e confrontos',
         P('Com login, você monta o seu time e o time titular recebe uma nota de 0 a 100: a chance de vencer uma melhor de 5 rodadas contra o time titular médio da sua liga, com empate valendo meio. ' +
           '50 é um time médio. Vence a rodada quem leva mais categorias.'),
-        P('Cada jogador entra com a média projetada para o restante da temporada e disputa um jogo. A sorte de cada noite vem de três temporadas de jogos reais: ' +
-          'tocos e roubos variam muito, pontos e rebotes de um time variam menos. Testamos em 3.000 confrontos montados com jogos passados, e quando a conta dizia 65% o time vencia perto de 65% das vezes. ' +
+        P('Cada jogador entra com a média real do período que você escolher (temporada, último mês, última semana ou último jogo) e disputa um jogo. O time médio usa o mesmo período. Quem não jogou no período entra com a média da temporada. A sorte de cada noite vem de três temporadas de jogos reais: ' +
+          'tocos e roubos variam muito, pontos e rebotes de um time variam menos. Testamos em 3.000 confrontos montados com jogos passados, e quando a conta dizia 65% o time vencia perto de 65% das vezes. O teste usou médias de 20 jogos ou mais: períodos curtos são menos confiáveis. ' +
           'A conta supõe que todos os titulares jogam: lesões de última hora não entram.')),
       ...S('O que fica salvo',
         P('Sem login, a configuração do ranking e os salários que você informar ficam só neste navegador.'),
