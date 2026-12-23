@@ -57,7 +57,7 @@ repo/
 
 - **Linguagem do pipeline:** Python 3.11+, pandas, `nba_api`, pyyaml.
 - **Execução:** local, no Mac do autor. Não usar GitHub Actions para baixar dados (o stats.nba.com costuma bloquear IPs de nuvem).
-- **Publicação:** GitHub Pages (ou Vercel), com deploy acionado por push na branch `main`. Nenhum cron.
+- **Publicação:** GitHub Pages (ou Vercel), com deploy acionado por push na branch `main`. O único agendamento é o das lesões (seção 32).
 - **O site recalcula o ranking no navegador** a partir das projeções por categoria. O JSON publicado contém projeções, não valores finais, para a customização funcionar sem servidor.
 
 ## 4. Dados
@@ -600,3 +600,16 @@ Substitui os pesos da seção 6.3, o valor residual e o desconto por minutos de 
   - Zero turnovers ajuda na categoria TOV, e zero arremessos não mexe em FG%/FT%: é o que acontece na liga de verdade.
   - A régua não muda: no titular médio, quem não jogou no período segue com a média da temporada, senão as ausências dos outros times subiriam a nota de todos.
   - Em "Último jogo" todo mundo tem um último jogo, mesmo antigo; ninguém é zerado, e vale o aviso de ausência.
+
+## 31. Jogadores do usuário e cabeçalho congelado (2026-12-23)
+
+- **Bolinha laranja à esquerda do nome** marca os jogadores do elenco da liga em uso, nos três rankings e na página do jogador. Só aparece com uma liga salva selecionada; em "Outra configuração" some. Monitorados não são marcados.
+- **Cabeçalho dos rankings congelado:** a tabela rola de lado, então `position: sticky` não funciona em relação à tela. `app.js` mantém uma cópia do cabeçalho presa abaixo do menu enquanto o original está fora da vista. Clicar nela ordena e volta ao começo da lista.
+
+## 32. Lesões com estimativa de retorno (2026-12-23)
+
+- **Fonte: ESPN** (`site.api.espn.com`), endereço público mas não oficial. Os termos sobre republicar não foram confirmados; o autor foi avisado e decidiu publicar com crédito e link. O site oficial da NBA recusa consulta automática. Se a ESPN pedir para parar ou o endereço cair, basta apagar `lesoes.json` e o passo do workflow: o site funciona sem o arquivo.
+- `pipeline/injuries.py` (`make injuries`, só biblioteca padrão) gera `site/data/lesoes.json`: situação, parte do corpo, retorno e o calendário dos times. O jogador é casado pelo nome; quem não casa com um só id fica de fora.
+- **"16G"** = jogos do time de hoje até a véspera do retorno estimado, contados no navegador, então o número diminui sozinho a cada dia.
+- Aparece na página do jogador, em Meu time e no Confronto. Substitui o "não joga desde", que continua para quem está ausente sem lesão conhecida. **Não mexe em nota, projeção ou ranking.**
+- **Exceção ao "nada atualiza sozinho":** o workflow roda todo dia às 21h17 UTC e a cada push, sem commit. Se a ESPN falhar, mantém a última versão; o site esconde dados com mais de 4 dias. O GitHub desliga agendamentos de repositório público após 60 dias sem atividade.

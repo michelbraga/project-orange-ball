@@ -100,7 +100,7 @@ td.rank { color: var(--muted); width: 2.5rem; }
 td.name a { color: var(--fg); font-weight: 600; }
 td.value { font-weight: 700; }
 .sticky1 { position: sticky; left: 0; background: var(--panel); z-index: 2; }
-.sticky2 { position: sticky; left: 2.5rem; background: var(--panel); z-index: 2; }
+.sticky2 { position: sticky; left: calc(2.5rem - 3px); background: var(--panel); z-index: 2; }
 thead .sticky1, thead .sticky2 { z-index: 3; }
 tbody tr:hover .sticky1, tbody tr:hover .sticky2 { background: var(--accent-soft); }
 .badge { display: inline-block; font-size: .7rem; font-weight: 700; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px;
@@ -300,3 +300,16 @@ tr.overrow td { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(
 .roster tr.out td, .roster tbody tr.out:hover td { background: color-mix(in srgb, var(--bad) 16%, var(--panel)); }
 .out .absent { color: var(--bad); }
 .names li.out { background: color-mix(in srgb, var(--bad) 16%, var(--panel)); border-radius: 4px; padding: 0 .4rem; margin: 0 -.4rem; }
+/* jogador do elenco da liga em uso */
+.mine { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; background: var(--accent); margin-right: .35rem; vertical-align: -1px;
+        box-shadow: inset -2px -2px 0 rgba(0,0,0,.18); }
+h1 .mine { width: 1.1rem; height: 1.1rem; margin-right: .5rem; }
+/* cópia do cabeçalho do ranking, presa abaixo do menu (posição e larguras vêm de app.js) */
+.floathead { position: fixed; z-index: 4; overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-top: 0; box-shadow: var(--shadow); }
+.floathead table { table-layout: fixed; }
+.floathead th { box-sizing: border-box; }
+.floathead[hidden] { display: none; }
+.sticky1 { min-width: 2.5rem; box-sizing: border-box; }   /* sem fresta entre a posição e o nome ao rolar de lado */
+/* lesões: "16G" = jogos que deve perder */
+.gout { display: inline-block; font-size: .72rem; font-weight: 700; color: #fff; background: #b3361f; border-radius: 4px; padding: 0 .3rem; margin-right: .3rem; }
+.injury { margin: .3rem 0; }

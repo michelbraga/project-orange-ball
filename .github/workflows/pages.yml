@@ -1,11 +1,13 @@
-# Publica a pasta site/ no GitHub Pages a cada push na main (seção 3: deploy por push, sem cron).
-# Não baixa dados nem roda o modelo: isso é feito localmente, uma vez por mês.
+# Publica a pasta site/ no GitHub Pages a cada push na main e uma vez por dia, para atualizar as lesões (CLAUDE.md, seção 32).
+# Não baixa estatísticas nem roda o modelo: isso é feito localmente, uma vez por mês. O arquivo de lesões não gera commit.
 name: Publicar site
 
 on:
   push:
     branches: [main]
     paths: ["site/**", ".github/workflows/pages.yml"]
+  schedule:
+    - cron: "17 21 * * *"      # 18h17 em Brasília, antes dos jogos da noite
   workflow_dispatch:
 
 permissions:
@@ -25,6 +27,14 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - name: Atualizar lesões
+        # se a ESPN falhar, mantém a versão que já está no ar; o site esconde sozinho dados com mais de 4 dias
+        run: |
+          python3 -m pipeline.injuries || {
+            echo "::warning::Lesões não atualizadas; mantida a última versão publicada"
+            curl -fsS -m 30 -o /tmp/lesoes.json https://michelbraga.github.io/project-orange-ball/data/lesoes.json \
+              && python3 -m json.tool /tmp/lesoes.json > /dev/null && cp /tmp/lesoes.json site/data/lesoes.json || true
+          }
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

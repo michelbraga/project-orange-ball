@@ -62,7 +62,8 @@
   }
   // as contas supõem que o jogador joga: quem perdeu os últimos 3 jogos do time (ou mais) ganha um aviso
   function absent(id) {
-    const p = K.state.sById[id];
+    const p = K.state.sById[id], hurt = K.injuryTag && K.injuryTag(id);      // com lesão conhecida, ela explica a ausência
+    if (hurt) return hurt;
     if (!K.state.season) return null;
     const t = !p ? 'não jogou nesta temporada' : p.fora >= 3 ? `não joga desde ${K.dataBR(p.ultimo.data).slice(0, 5)}` : null;
     return t && h('span', { class: 'absent' }, t);

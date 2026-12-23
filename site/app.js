@@ -92,6 +92,34 @@
   // state.leagueId: liga em uso (null = configuração própria deste navegador). Mudar a configuração na página do ranking
   // mexe só em state.cfg; a liga salva só muda em Minhas ligas > Ajustes.
   const leagueInUse = () => window.OBLeague.saved().find((l) => l.id === state.leagueId) || null;
+  // marca dos jogadores do elenco da liga em uso (rankings e página do jogador)
+  function mineIcon(id) {
+    const l = leagueInUse(), t = l && l.elenco.includes(id) ? `No seu time (${l.nome})` : null;
+    return t && h('span', { class: 'mine', role: 'img', 'aria-label': t, title: t });
+  }
+  // ---------- lesões (ESPN, pipeline/injuries.py): só informação, não mexem em nota nem em projeção ----------
+  // jogos fora = jogos do time de hoje até a véspera do retorno estimado, no calendário da costa leste dos EUA
+  const todayET = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  function injury(id) {
+    const L = state.injuries, p = L && L.jogadores[id];
+    if (!p || Date.now() - Date.parse(L.atualizado) > 4 * 864e5) return null;      // dado velho engana mais do que ajuda
+    const today = todayET(), over = p.retorno > L.fim, games = (L.agenda[p.time] || []).filter((d) => d >= today && d < p.retorno).length;
+    if (p.retorno < today) return null;
+    return { games, over, part: p.lesao, out: p.status === 'fora', back: over ? 'fora da temporada' : p.retorno === today ? 'pode voltar hoje' : `volta ~${dataBR(p.retorno).slice(0, 5)}` };
+  }
+  const gamesTag = (n) => (n ? h('span', { class: 'gout', title: `Deve perder cerca de ${n} ${n > 1 ? 'jogos' : 'jogo'}` }, `${n}G`) : null);
+  // versão curta, para listas
+  function injuryTag(id) {
+    const x = injury(id);
+    return x && h('span', { class: 'absent' }, gamesTag(x.games), `${x.out ? 'Fora' : 'Dúvida'}${x.part ? ': ' + x.part : ''} · ${x.back}`);
+  }
+  // versão completa, para a página do jogador
+  function injuryNote(id) {
+    const x = injury(id);
+    return x && h('p', { class: 'injury' }, gamesTag(x.games), h('b', {}, x.out ? 'Fora' : 'Dúvida'), `${x.part ? ': ' + x.part : ''} · ${x.back}`,
+      x.games ? ` · deve perder cerca de ${x.games} ${x.games > 1 ? 'jogos' : 'jogo'}` : '', '. ',
+      h('span', { class: 'muted small' }, 'Estimativa da ', h('a', { href: 'https://www.espn.com/nba/injuries', rel: 'noopener' }, 'ESPN'), `, atualizada em ${dataBR(state.injuries.atualizado)}.`));
+  }
   function useLeague(id) {
     const l = window.OBLeague.saved().find((x) => x.id === id), own = cleanCfg(store.get(CFG_KEY, {}));
     state.leagueId = l ? l.id : null;
@@ -197,7 +225,7 @@
   }
 
   // ---------- ranking ----------
-  let tableHost = null, summaryHost = null, countHost = null;
+  let tableHost = null, headHost = null, summaryHost = null, countHost = null;
 
   // "2026-27" para a temporada atual (i = 0), "2027-28" para a próxima...
   const seasonName = (i) => { const y = parseInt(state.data.temporada, 10) + i; return `${y}-${String(y + 1).slice(-2)}`; };
@@ -225,7 +253,7 @@
           countHost = h('span', { class: 'count' }))),
       configPanel(),
       window.OBLeague.invite() || '',
-      tableHost = h('div', { class: 'tablewrap' }),
+      h('div', {}, headHost = h('div', { class: 'floathead', 'aria-hidden': 'true', hidden: true }), tableHost = h('div', { class: 'tablewrap', onscroll: syncHead })),
       h('p', { class: 'hint' }, 'Valor = ' + T.value + T.stats,
         `Dados até ${dataBR(state.tab === 'temporada' ? state.season.data_corte : state.data.data_corte)}. `, h('a', { href: '#/como-funciona' }, 'Como funciona')));
     renderConfigSummary();
@@ -359,6 +387,41 @@
   }
   const ratio = (id, m, a) => { const t = lineOf(id); return t[a] ? t[m] / t[a] : null; };
 
+  // ---------- cabeçalho congelado ----------
+  // A tabela rola de lado, e por isso o CSS sozinho não prende o cabeçalho dela à tela. Uma cópia fica presa logo abaixo
+  // do menu enquanto o original está fora da vista; clicar na cópia ordena pelo original.
+  function buildHead() {
+    const src = tableHost.querySelector('table');
+    headHost.replaceChildren();
+    if (src) {
+      const copy = h('table', {}, src.tHead.cloneNode(true)), ths = src.tHead.rows[0].cells;
+      [...copy.tHead.rows[0].cells].forEach((c, i) => c.addEventListener('click', () => {
+        ths[i].click();
+        window.scrollBy(0, tableHost.getBoundingClientRect().top - headTop());      // nova ordem: volta ao começo da lista
+      }));
+      headHost.append(copy);
+    }
+    sizeHead();
+  }
+  const headTop = () => Math.max(0, Math.round(document.querySelector('.top').getBoundingClientRect().bottom));
+  function sizeHead() {
+    const src = tableHost && tableHost.querySelector('table'), copy = headHost && headHost.firstChild;
+    if (!src || !copy) return;
+    copy.style.width = src.offsetWidth + 'px';
+    [...src.tHead.rows[0].cells].forEach((c, i) => { copy.tHead.rows[0].cells[i].style.width = c.getBoundingClientRect().width + 'px'; });
+    syncHead();
+  }
+  function syncHead() {
+    if (!tableHost || !tableHost.isConnected || !headHost.firstChild) return;
+    const src = tableHost.querySelector('table'), top = headTop(), b = src.getBoundingClientRect(), w = tableHost.getBoundingClientRect();
+    headHost.hidden = !(b.top < top && b.bottom > top + 2 * src.tHead.offsetHeight);
+    if (headHost.hidden) return;
+    Object.assign(headHost.style, { position: 'fixed', overflow: 'hidden', top: top + 'px', left: w.left + 'px', width: w.width + 'px' });
+    headHost.scrollLeft = tableHost.scrollLeft;
+  }
+  window.addEventListener('scroll', syncHead, { passive: true });
+  window.addEventListener('resize', sizeHead);
+
   // mesma escala de cor nos dois modos: verde = ajuda o time naquela categoria, vermelho = atrapalha
   function zColor(v) {
     const a = Math.min(Math.abs(v) / 2.5, 1);
@@ -414,7 +477,7 @@
         const v = col.get(r);
         let cell;
         if (col.key === 'nome') {
-          cell = h('td', { class: col.cls }, h('a', { href: '#/jogador/' + encodeURIComponent(r.id) }, r.nome),
+          cell = h('td', { class: col.cls }, mineIcon(r.id), h('a', { href: '#/jogador/' + encodeURIComponent(r.id) }, r.nome),
             trend(p) ? trendIcon(trend(p)) : null,
             p.ajustes ? h('span', { class: 'badge', title: 'Ajuste do analista: ' + p.ajustes.map((a) => a.nota_publica).join(' / ') }, 'A') : null,
             (p.tags || []).slice(0, 2).map((t) => h('span', { class: 'tag' }, t.replace(/_/g, ' '))));
@@ -442,8 +505,10 @@
       : TABS[state.tab].medias + ' (verde ajuda o seu time, vermelho atrapalha). ';
     const table = h('table', { 'aria-describedby': 'tcap' }, h('thead', {}, thead), body);
     // a legenda fica fora da tabela para quebrar linha na largura da tela (a tabela pode rolar de lado)
-    const cap = h('p', { class: 'tcap muted small', id: 'tcap' }, capText, h('b', {}, 'Clique em um jogador para ver a análise completa.'));
+    const cap = h('p', { class: 'tcap muted small', id: 'tcap' }, capText, h('b', {}, 'Clique em um jogador para ver a análise completa.'),
+      leagueInUse() && leagueInUse().elenco.length ? [' ', h('span', { class: 'mine', 'aria-hidden': 'true' }), ` = no seu time (${leagueInUse().nome}).`] : null);
     tableHost.replaceChildren(trendFilterBar(counts), cap, list.length ? table : h('p', { class: 'empty' }, 'Nenhum jogador encontrado.'));
+    buildHead();
   }
 
   // ---------- tendência (calculada no pipeline/trend.py; aqui só exibimos) ----------
@@ -560,8 +625,8 @@
     if (!p && state.sById[id]) {             // estreou depois do último snapshot: ainda sem projeção
       const s = state.sById[id];
       document.title = `${s.nome} · Orange Ball`;
-      app.append(h('a', { class: 'back', href: back.path }, '← Ranking'), h('div', { class: 'player-head' }, h('div', {}, h('h1', {}, s.nome),
-        h('p', { class: 'muted' }, [s.time, s.idade != null ? `${s.idade} anos` : null].filter(Boolean).join(' · ')), dateNote())),
+      app.append(h('a', { class: 'back', href: back.path }, '← Ranking'), h('div', { class: 'player-head' }, h('div', {}, h('h1', {}, mineIcon(id), s.nome),
+        h('p', { class: 'muted' }, [s.time, s.idade != null ? `${s.idade} anos` : null].filter(Boolean).join(' · ')), injuryNote(id), dateNote())),
         h('p', {}, 'Este jogador estreou depois da última atualização das projeções. A análise completa entra na próxima.'),
         h('h2', {}, 'Na temporada'), windowTable(s));
       return;
@@ -573,8 +638,8 @@
     document.title = `${p.nome} · Orange Ball`;
     app.append(h('a', { class: 'back', href: back.path }, '← Ranking'));
     app.append(h('div', { class: 'player-head' },
-      h('div', {}, h('h1', {}, p.nome), h('p', { class: 'muted' }, [p.time || 'Sem time', p.idade != null ? `${p.idade} anos` : null,
-        p.prospecto ? 'prospecto' : null].filter(Boolean).join(' · ')), dateNote(),
+      h('div', {}, h('h1', {}, mineIcon(id), p.nome), h('p', { class: 'muted' }, [p.time || 'Sem time', p.idade != null ? `${p.idade} anos` : null,
+        p.prospecto ? 'prospecto' : null].filter(Boolean).join(' · ')), injuryNote(id), dateNote(),
         (p.tags || []).length ? h('p', {}, p.tags.map((t) => h('span', { class: 'tag' }, t.replace(/_/g, ' ')))) : null)));
 
     const kpi = (k, v) => h('div', { class: 'kpi' }, h('div', { class: 'k' }, k), h('div', { class: 'v' }, v));
@@ -758,6 +823,9 @@
         P('Cada jogador entra com a média real do período que você escolher (temporada, último mês, última semana ou último jogo) e disputa um jogo. O time médio usa o mesmo período. Titular que não jogou no período conta como zero em tudo e aparece em vermelho. A sorte de cada noite vem de três temporadas de jogos reais: ' +
           'tocos e roubos variam muito, pontos e rebotes de um time variam menos. Testamos em 3.000 confrontos montados com jogos passados, e quando a conta dizia 65% o time vencia perto de 65% das vezes. O teste usou médias de 20 jogos ou mais: períodos curtos são menos confiáveis. ' +
           'Lesões de última hora não entram na conta.')),
+      ...S('Lesões',
+        P('A página do jogador e Meu time mostram quem está fora ou é dúvida, com a data de retorno estimada pela ESPN, atualizada uma vez por dia. ' +
+          '"16G" quer dizer que ele deve perder cerca de 16 jogos do time a partir de hoje. É só uma informação: não muda a nota, as projeções nem os rankings.')),
       ...S('O que fica salvo',
         P('Sem login, a configuração do ranking e os salários que você informar ficam só neste navegador.'),
         P('Com login (opcional, pela sua conta Google), guardamos no nosso banco de dados o seu nome, e-mail e o endereço da sua foto, recebidos do Google, e as ligas e times que você criar. ' +
@@ -791,7 +859,12 @@
       state.season = await res.json();
       for (const p of state.season.jogadores) state.sById[p.id] = p;
     } catch (e) { state.season = null; }
-    window.OBLeague.init({ h, fmt, pct, V, state, gc, gcEvent, norm, dataBR, statText, zColor, int, WINDOWS, CAT_LABEL, CAT_NAME, route, leagueChanged, dateNote });
+    try {                                    // sem este arquivo, o site só deixa de mostrar as lesões
+      const res = await fetch('data/lesoes.json', { cache: 'no-cache' });
+      const x = res.ok ? await res.json() : null;
+      state.injuries = x && x.jogadores && x.agenda ? x : null;
+    } catch (e) { state.injuries = null; }
+    window.OBLeague.init({ h, fmt, pct, V, state, gc, gcEvent, norm, dataBR, statText, zColor, int, WINDOWS, CAT_LABEL, CAT_NAME, route, leagueChanged, dateNote, injuryTag });
     await window.OBAccount.init();
     window.OBLeague.renderAccountLink();
     if (window.OBAccount.user) {             // espera as ligas por até 3 s; se demorar, abre com a configuração local e troca depois
