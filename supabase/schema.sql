@@ -18,6 +18,9 @@ alter table public.ligas add column if not exists monitorados text[] not null de
   check (cardinality(monitorados) <= 30 and pg_column_size(monitorados) < 2000);
 -- liga padrão dos rankings: a escolhida por último (uma data, para trocar com uma única gravação)
 alter table public.ligas add column if not exists padrao_em timestamptz;
+-- times adversários salvos, sempre dentro da liga: lista de {id, nome, jogadores}
+alter table public.ligas add column if not exists adversarios jsonb not null default '[]'
+  check (jsonb_typeof(adversarios) = 'array' and pg_column_size(adversarios) < 20000);
 create index if not exists ligas_dono on public.ligas (dono);
 
 alter table public.ligas enable row level security;
@@ -25,8 +28,8 @@ alter table public.ligas enable row level security;
 -- permissões: ninguém sem login; com login, só as colunas que o site usa ("dono" nunca é escrito pelo site)
 revoke all on public.ligas from anon, authenticated;
 grant select, delete on public.ligas to authenticated;
-grant insert (nome, config, elenco, titulares, adversario, monitorados, padrao_em) on public.ligas to authenticated;
-grant update (nome, config, elenco, titulares, adversario, monitorados, padrao_em) on public.ligas to authenticated;
+grant insert (nome, config, elenco, titulares, adversario, monitorados, padrao_em, adversarios) on public.ligas to authenticated;
+grant update (nome, config, elenco, titulares, adversario, monitorados, padrao_em, adversarios) on public.ligas to authenticated;
 
 drop policy if exists "ver as proprias ligas" on public.ligas;
 drop policy if exists "criar as proprias ligas" on public.ligas;

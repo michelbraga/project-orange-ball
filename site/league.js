@@ -4,7 +4,7 @@
   'use strict';
   const A = window.OBAccount, M = window.OBMatchup;
   let K = null, h = null, leagues = null, owner = null;
-  const refs = {}, drafts = {}, MAX_WATCH = 30;
+  const refs = {}, drafts = {}, colors = {}, picked = {}, MAX_WATCH = 30, MAX_OPP = 40;
   const init = (kit) => { K = kit; h = kit.h; };
 
   // ---------- dados ----------
@@ -17,8 +17,11 @@
       starters: Math.min(K.int(c.starters, 1, 20, D.starters), roster) };
     const ids = (x, n) => [...new Set((Array.isArray(x) ? x : []).filter((i) => typeof i === 'string' && /^\d{1,12}$/.test(i)))].slice(0, n);
     const elenco = ids(l.elenco, 30);
+    // adversários salvos desta liga; null = o banco ainda não tem a coluna, e a tela não oferece salvar
+    const adversarios = Array.isArray(l.adversarios) ? l.adversarios.filter((x) => x && typeof x.id === 'string' && x.nome)
+      .map((x) => ({ id: x.id, nome: String(x.nome).slice(0, 40), jogadores: ids(x.jogadores, 20) })).slice(0, MAX_OPP) : null;
     return { id: l.id, nome: String(l.nome || 'Minha liga'), config, elenco,
-      titulares: ids(l.titulares, config.starters).filter((i) => elenco.includes(i)), adversario: ids(l.adversario, config.starters),
+      titulares: ids(l.titulares, config.starters).filter((i) => elenco.includes(i)), adversario: ids(l.adversario, config.starters), adversarios,
       monitorados: ids(l.monitorados, MAX_WATCH).filter((i) => !elenco.includes(i)), padrao_em: Date.parse(l.padrao_em) || 0 };
   }
   async function load() {
@@ -55,6 +58,18 @@
     paint();
     return seg;
   }
+  const seasonOf = (id) => K.state.sById[id] || {};
+  // cor das tabelas: contribuição do jogador comparada com os de elenco da liga no mesmo período
+  function contrib(cfg) {
+    const key = period + JSON.stringify(cfg);
+    if (!colors[key]) {
+      const rows = ((K.state.season || {}).jogadores || []).filter((p) => p[period]).map((p) => Object.assign({ id: p.id }, p[period], { JOGOS_DYN: 1 }));
+      colors[key] = Object.fromEntries((rows.length ? K.V.rankSeason(rows, cfg) : []).map((r) => [r.id, r.contrib]));
+    }
+    return colors[key];
+  }
+  // soma do time no período (dividida por "by"); quem não jogou soma zero
+  const sumOf = (ids, by) => Object.fromEntries(SUMS.map((k) => [k, ids.reduce((t, id) => t + (seasonOf(id)[period] || ZERO)[k], 0) / by]));
   // aviso de quem não jogou no período e entrou na conta com zero
   function fillNote(ids) {
     const out = [...new Set(ids)].filter((i) => !played(i));
@@ -339,16 +354,6 @@
     const cut = K.state.season ? K.dataBR(K.state.season.data_corte) : '—';
     const seg = periodSeg(() => draw());
     const put = async (elenco, watch, ok) => { if (await saveTeam(l, elenco, watch, msg, ok)) { swapping = null; draw(); } };
-    // cor: comparação com os jogadores de elenco da liga no mesmo período
-    const colors = {};
-    function contrib() {
-      if (!colors[period]) {
-        const rows = ((K.state.season || {}).jogadores || []).filter((p) => p[period]).map((p) => Object.assign({ id: p.id }, p[period], { JOGOS_DYN: 1 }));
-        colors[period] = Object.fromEntries((rows.length ? K.V.rankSeason(rows, l.config) : []).map((r) => [r.id, r.contrib]));
-      }
-      return colors[period];
-    }
-    const seasonOf = (id) => K.state.sById[id] || {};
     function actions(id) {
       const mine = l.elenco.includes(id);
       return h('td', { class: 'acts' }, mine
@@ -370,7 +375,7 @@
     const sumToggle = () => h('div', { class: 'seg', role: 'group', 'aria-label': 'Última linha da tabela de titulares' },
       [['total', 'Total'], ['media', 'Média']].map(([k, t]) => h('button', { type: 'button', class: sumBy === k ? 'on' : '', 'aria-pressed': String(sumBy === k), onclick: () => { sumBy = k; draw(); } }, t)));
     function table(ids, zone, label) {
-      const z = contrib(), th = (t, cl) => h('th', { class: 'nosort ' + (cl || ''), scope: 'col' }, t);
+      const z = contrib(l.config), th = (t, cl) => h('th', { class: 'nosort ' + (cl || ''), scope: 'col' }, t);
       const rows = ids.map((id) => {
         const p = seasonOf(id), s = p[period], out = zone === 'titulares' && !played(id), v = out ? ZERO : s;
         return h('tr', { 'data-id': id, class: out ? 'out' : '' }, h('td', { class: 'l name sticky2' }, grip(), starterBox(id, zone), playerLink(id), zone === 'titulares' && !l.elenco.includes(id) ? h('span', { class: 'tag' }, 'monitorado') : null, absent(id) || (out ? h('span', { class: 'absent' }, 'sem jogos no período') : null)),
@@ -380,8 +385,7 @@
           cats.map((c) => { const t = h('span', { class: 'z' }, K.statText(v, c)); if (s && z[id]) t.style.background = K.zColor(z[id][c]); return h('td', {}, t); }), actions(id));
       });
       if (zone === 'titulares') {
-        const avg = {}, by = sumBy === 'total' ? 1 : ids.length;    // quem não jogou soma zero e conta na divisão
-        for (const k of SUMS) avg[k] = ids.reduce((t, id) => t + (seasonOf(id)[period] || ZERO)[k], 0) / by;
+        const avg = sumOf(ids, sumBy === 'total' ? 1 : ids.length);    // quem não jogou soma zero e conta na divisão
         rows.push(h('tr', { class: 'strong' }, h('td', { class: 'l sticky2' }, sumBy === 'total' ? 'Total' : 'Média'), h('td', {}), h('td', {}), h('td', {}, K.statText(avg, 'MIN')), cats.map((c) => h('td', {}, K.statText(avg, c))), h('td', {})));
       }
       return h('div', { class: 'tablewrap roster' }, h('table', { 'aria-label': label },
@@ -419,6 +423,22 @@
   }
 
   // ---------- 2. confronto ----------
+  // jogadores de um time com as médias do período e o total na última linha
+  function lineupGrid(l, ids, title) {
+    const cats = l.config.categories, z = contrib(l.config), th = (t, cl) => h('th', { class: 'nosort ' + (cl || ''), scope: 'col' }, t), all = sumOf(ids, 1);
+    return h('section', {}, h('h2', {}, title), h('div', { class: 'tablewrap roster' }, h('table', { 'aria-label': title },
+      h('thead', {}, h('tr', {}, th('Jogador', 'l sticky2'), th('Time', 'l'), period === 'jogo' ? th('Partida', 'l gamecol') : th('J'), th('MIN'), cats.map((c) => th(K.CAT_LABEL[c])))),
+      h('tbody', {}, ids.map((id) => {
+        const p = seasonOf(id), s = p[period], v = s || ZERO;
+        return h('tr', { class: played(id) ? '' : 'out' }, h('td', { class: 'l name sticky2' }, playerLink(id), absent(id) || (played(id) ? null : h('span', { class: 'absent' }, 'sem jogos no período'))),
+          h('td', { class: 'l' }, info(id).time || '—'),
+          period === 'jogo' ? h('td', { class: 'l small nowrap' }, s ? `${K.dataBR(p.ultimo.data).slice(0, 5)} ${p.ultimo.partida.slice(4)}` : '—') : h('td', {}, s ? s.J : 0),
+          h('td', {}, K.statText(v, 'MIN')),
+          cats.map((c) => { const t = h('span', { class: 'z' }, K.statText(v, c)); if (s && z[id]) t.style.background = K.zColor(z[id][c]); return h('td', {}, t); }));
+      }), h('tr', { class: 'strong' }, h('td', { class: 'l sticky2' }, 'Total'), h('td', {}), h('td', {}), h('td', {}, K.statText(all, 'MIN')), cats.map((c) => h('td', {}, K.statText(all, c))))))));
+  }
+  const sameTeam = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+  const newId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2, 8));
   function renderMatch(app, l) {
     const n = l.config.starters, cats = l.config.categories, msg = message(), host = h('div', {});
     if (l.titulares.length !== n || lines(l.titulares).length !== n) {
@@ -427,13 +447,47 @@
     }
     const seg = periodSeg(() => draw());
     const put = async (adversario) => { if (await save(l, { adversario }, msg, '')) draw(); };
+    // ----- adversários salvos, sempre dentro desta liga -----
+    let typed = null;                       // nome digitado e ainda não salvo
+    const current = () => { const s = l.adversarios || []; return s.find((x) => x.id === picked[l.id]) || (picked[l.id] === '' ? null : s.find((x) => sameTeam(x.jogadores, l.adversario))) || null; };
+    function choose(id) {
+      const s = l.adversarios.find((x) => x.id === id);
+      picked[l.id] = s ? s.id : ''; typed = null;
+      return put(s ? s.jogadores.slice(0, n) : []);
+    }
+    function savedBar() {
+      if (!l.adversarios) return null;
+      const cur = current(), sets = l.adversarios.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
+      return h('label', { class: 'oppbar small' }, 'Adversário ', h('select', { onchange: (e) => choose(e.target.value) },
+        h('option', { value: '', selected: !cur }, sets.length ? 'Novo adversário' : 'Novo adversário (nenhum salvo)'), sets.map((x) => h('option', { value: x.id, selected: x === cur }, x.nome))));
+    }
+    function saveBar() {
+      if (!l.adversarios || !l.adversario.length) return null;
+      const cur = current(), name = h('input', { type: 'text', maxlength: 40, placeholder: 'Nome do adversário', 'aria-label': 'Nome do adversário', value: typed != null ? typed : cur ? cur.nome : '', autocomplete: 'off' });
+      const go = btn(cur ? 'Salvar alterações' : 'Salvar adversário', async () => {
+        const nome = name.value.trim();
+        if (!nome) { say(msg, 'Dê um nome ao adversário para salvar.', true); name.focus(); return; }
+        if (l.adversarios.some((x) => x !== cur && K.norm(x.nome) === K.norm(nome))) { say(msg, `Já existe um adversário chamado "${nome}" nesta liga.`, true); return; }
+        if (!cur && l.adversarios.length >= MAX_OPP) { say(msg, `Limite de ${MAX_OPP} adversários por liga. Exclua um para salvar outro.`, true); return; }
+        const it = { id: cur ? cur.id : newId(), nome, jogadores: l.adversario.slice() };
+        if (await save(l, { adversarios: cur ? l.adversarios.map((x) => (x === cur ? it : x)) : [...l.adversarios, it] }, msg, `${nome} foi salvo nesta liga.`)) { picked[l.id] = it.id; typed = null; draw(); }
+      }, 'primary small');
+      const check = () => { go.disabled = !!cur && name.value.trim() === cur.nome && sameTeam(cur.jogadores, l.adversario); };
+      name.addEventListener('input', () => { typed = name.value; check(); });
+      name.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !go.disabled) go.click(); });
+      check();
+      return h('div', { class: 'oppbar' }, name, go, cur ? btn('Excluir', async () => {
+        if (!window.confirm(`Excluir o adversário "${cur.nome}" desta liga?`)) return;
+        if (await save(l, { adversarios: l.adversarios.filter((x) => x !== cur), adversario: [] }, msg, `${cur.nome} foi excluído.`)) { picked[l.id] = ''; typed = null; draw(); }
+      }, 'danger small') : null);
+    }
     function draw() {
       const opp = l.adversario, ready = opp.length === n && lines(opp).length === n;
       const mine = h('div', { class: 'panel' }, h('h3', {}, 'Seu time titular'), h('ul', { class: 'names' }, l.titulares.map((i) => h('li', { class: played(i) ? '' : 'out' }, playerLink(i), absent(i)))),
         h('a', { class: 'small', href: `#/liga/${l.id}/time` }, 'Mudar titulares'));
-      const theirs = h('div', { class: 'panel' }, h('h3', {}, `Adversário (${opp.length} de ${n})`),
+      const theirs = h('div', { class: 'panel' }, h('h3', {}, `${(current() || {}).nome || 'Adversário'} (${opp.length} de ${n})`), savedBar(),
         h('ul', { class: 'names' }, opp.map((i) => h('li', { class: played(i) ? '' : 'out' }, playerLink(i), absent(i), ' ', h('button', { type: 'button', class: 'x', 'aria-label': `Tirar ${info(i).nome}`, onclick: () => put(opp.filter((j) => j !== i)) }, '×')))),
-        opp.length < n ? picker('Adicionar titular do adversário', () => [...l.titulares, ...opp, ...K.state.data.jogadores.filter((p) => !line(p.id)).map((p) => p.id)], (id) => put([...opp, id])) : btn('Limpar', () => put([]), 'small'));
+        opp.length < n ? picker('Adicionar titular do adversário', () => [...l.titulares, ...opp, ...K.state.data.jogadores.filter((p) => !line(p.id)).map((p) => p.id)], (id) => put([...opp, id])) : current() ? null : btn('Limpar', () => put([]), 'small'), saveBar());
       host.replaceChildren(h('div', { class: 'tools period' }, seg, h('span', { class: 'muted small' }, 'As chances usam as médias do período.')), h('div', { class: 'two' }, mine, theirs), msg);
       if (!ready) { host.append(h('p', { class: 'muted' }, `Monte o adversário com ${n} jogadores para ver as chances.`)); return; }
       const r = M.compare(lines(l.titulares), lines(opp), cats, 10000);
@@ -449,7 +503,9 @@
           h('tbody', {}, cats.map((c) => { const x = r.cats[c]; return h('tr', {}, h('td', { class: 'l' }, K.CAT_NAME[c]), h('td', {}, teamText(c, x.a)), h('td', {}, teamText(c, x.b)),
             h('td', {}, h('b', {}, P(x.win))), h('td', { class: 'muted' }, P(x.tie)), h('td', { class: 'splitcell' }, split(x))); })))),
         h('p', { class: 'hint' }, `Totais esperados dos titulares em uma rodada (um jogo por jogador), pelos números ${PERIOD_TEXT[period]}. Em turnovers, vence quem comete menos. `,
-          'Quem não jogou no período conta como zero.'));
+          'Quem não jogou no período conta como zero.'),
+        lineupGrid(l, l.titulares, 'Seu time titular'), lineupGrid(l, opp, (current() || {}).nome || 'Adversário'),
+        h('p', { class: 'hint' }, `Por jogador, os números ${PERIOD_TEXT[period]}; na última linha, a soma do time. Verde e vermelho comparam com os jogadores de elenco da sua liga no mesmo período.`));
     }
     draw(); app.append(host);
   }

@@ -57,7 +57,7 @@ repo/
 
 - **Linguagem do pipeline:** Python 3.11+, pandas, `nba_api`, pyyaml.
 - **Execução:** local, no Mac do autor. Não usar GitHub Actions para baixar dados (o stats.nba.com costuma bloquear IPs de nuvem).
-- **Publicação:** GitHub Pages (ou Vercel), com deploy acionado por push na branch `main`. O único agendamento é o das lesões (seção 32).
+- **Publicação:** GitHub Pages (ou Vercel), com deploy acionado por push na branch `main`. O único agendamento é o diário, de estatísticas e lesões (seção 33).
 - **O site recalcula o ranking no navegador** a partir das projeções por categoria. O JSON publicado contém projeções, não valores finais, para a customização funcionar sem servidor.
 
 ## 4. Dados
@@ -609,7 +609,26 @@ Substitui os pesos da seção 6.3, o valor residual e o desconto por minutos de 
 ## 32. Lesões com estimativa de retorno (2026-12-23)
 
 - **Fonte: ESPN** (`site.api.espn.com`), endereço público mas não oficial. Os termos sobre republicar não foram confirmados; o autor foi avisado e decidiu publicar com crédito e link. O site oficial da NBA recusa consulta automática. Se a ESPN pedir para parar ou o endereço cair, basta apagar `lesoes.json` e o passo do workflow: o site funciona sem o arquivo.
-- `pipeline/injuries.py` (`make injuries`, só biblioteca padrão) gera `site/data/lesoes.json`: situação, parte do corpo, retorno e o calendário dos times. O jogador é casado pelo nome; quem não casa com um só id fica de fora.
+- `pipeline/injuries.py` (`python -m pipeline.injuries`, só biblioteca padrão) gera `site/data/lesoes.json`: situação, parte do corpo, retorno e o calendário dos times. O jogador é casado pelo nome; quem não casa com um só id fica de fora.
 - **"16G"** = jogos do time de hoje até a véspera do retorno estimado, contados no navegador, então o número diminui sozinho a cada dia.
-- Aparece na página do jogador, em Meu time e no Confronto. Substitui o "não joga desde", que continua para quem está ausente sem lesão conhecida. **Não mexe em nota, projeção ou ranking.**
-- **Exceção ao "nada atualiza sozinho":** o workflow roda todo dia às 21h17 UTC e a cada push, sem commit. Se a ESPN falhar, mantém a última versão; o site esconde dados com mais de 4 dias. O GitHub desliga agendamentos de repositório público após 60 dias sem atividade.
+- Aparece nos três rankings (etiqueta curta à direita do nome: "3G", ou "Fora"/"Dúvida" sem jogos a perder), na página do jogador, em Meu time e no Confronto. Substitui o "não joga desde", que continua para quem está ausente sem lesão conhecida. **Não mexe em nota, projeção ou ranking.**
+- **Exceção ao "nada atualiza sozinho":** o workflow roda todo dia às 9h de Brasília e a cada push, sem commit (seção 33). Se a ESPN falhar, mantém a última versão; o site esconde dados com mais de 4 dias. O GitHub desliga agendamentos de repositório público após 60 dias sem atividade.
+
+## 33. Atualização diária pelo GitHub (2026-12-23)
+
+- **Todo dia às 9h de Brasília** (12h UTC; o GitHub pode atrasar) e a cada push, o workflow roda `python -m pipeline.daily` e publica. Atualiza `temporada.json` e `lesoes.json`, sem commit.
+- **Fonte dos jogos novos: ESPN,** porque o stats.nba.com bloqueia servidores de nuvem. A base são os jogos já baixados da NBA, em `data/processed/gamelogs_current.parquet` (no git, gravado por `make stats` e `make build`). O último dia da base é refeito.
+- **Conferência:** com a base cortada em 01/12 e 21 dias (134 jogos) refeitos só com a ESPN, os 501 jogadores saíram iguais aos da NBA, menos 1 turnover de um jogador e até 1 minuto em 0,4% das linhas.
+- **Projeções, dynasty e tendência continuam mensais e manuais,** com revisão do autor. O aviso de data mostra as duas datas.
+- **Se algo vier incompleto** (jogo sem resultado final, box score pela metade), nada é trocado: fica o mais recente entre o arquivo do repositório e o do ar, com um aviso na execução.
+- **Estreantes** que não estão na base só entram depois de `make stats` no Mac, porque o id vem da NBA.
+- Para refrescar a base de vez em quando: `make stats`, commit e push.
+
+## 34. Período no ranking da temporada e Confronto completo (2026-12-23)
+
+- **Ranking da temporada por período:** temporada inteira, último mês, última semana ou último jogo. Quem não jogou no período sai da lista. A disponibilidade é a parte dos jogos do time no período (`jogos_periodo` em `temporada.json`).
+  - Em "Último jogo" conta o último jogo **do time**: quem ficou fora dele não aparece. Em Meu time e no Confronto continua valendo a última partida de cada jogador.
+  - Os triângulos de tendência não mudam com o período.
+- **Confronto:** abaixo da comparação, uma tabela para cada time, com as médias por jogador e o total na última linha. Tudo segue o período.
+- **Adversários salvos:** até 40 por liga, na coluna `adversarios` (jsonb) da própria liga. Por isso não aparecem em outras ligas e somem junto com ela. O adversário em edição continua em `adversario`.
+  - O site lê as ligas com `select=*`: enquanto a coluna não existir no banco, ele funciona e só não oferece salvar.

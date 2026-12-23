@@ -18,7 +18,7 @@
   // as três listas públicas: o que mudou, o que esperar daqui para a frente e o valor de longo prazo
   const TABS = {
     temporada: { path: '#/', title: () => `Ranking da temporada ${state.data.temporada}`, gc: ['/', 'Ranking da temporada'],
-      value: 'quanto o jogador rendeu acima do último titular da liga nesta temporada, contando os jogos que perdeu. ',
+      value: 'quanto o jogador rendeu acima do último titular da liga no período escolhido, contando os jogos que perdeu. ',
       stats: 'As médias são as reais, por jogo. ', medias: 'Médias reais por jogo na temporada', contrib: 'na temporada' },
     projecao: { path: '#/projecao', title: () => `Projeção para o resto da temporada ${state.data.temporada}`, gc: ['/projecao', 'Projeção da temporada'],
       value: 'quanto o jogador deve render acima do último titular da liga até o fim desta temporada, contando os jogos que deve perder. ',
@@ -113,6 +113,13 @@
     const x = injury(id);
     return x && h('span', { class: 'absent' }, gamesTag(x.games), `${x.out ? 'Fora' : 'Dúvida'}${x.part ? ': ' + x.part : ''} · ${x.back}`);
   }
+  // etiqueta mínima, para os rankings: "3G", ou "Fora"/"Dúvida" quando não há jogo a perder na conta; o resto aparece ao passar o mouse
+  function injuryBadge(id) {
+    const x = injury(id);
+    if (!x) return null;
+    const t = `${x.out ? 'Fora' : 'Dúvida'}${x.part ? ': ' + x.part : ''} · ${x.back}${x.games ? ` · deve perder cerca de ${x.games} ${x.games > 1 ? 'jogos' : 'jogo'}` : ''} (estimativa da ESPN)`;
+    return h('span', { class: 'gout inj' + (x.out ? '' : ' doubt'), title: t, 'aria-label': t, role: 'img' }, x.games ? `${x.games}G` : x.out ? 'Fora' : 'Dúvida');
+  }
   // versão completa, para a página do jogador
   function injuryNote(id) {
     const x = injury(id);
@@ -160,20 +167,32 @@
   }
 
   // linhas da lista aberta: mesmas colunas nas três, muda de onde vêm as médias e o valor
+  // período do ranking da temporada; nas outras listas não se aplica
+  const PERIODS = {
+    temporada: { label: 'Temporada inteira', medias: 'Médias reais por jogo na temporada', contrib: 'na temporada' },
+    mes: { label: 'Último mês', medias: 'Médias reais por jogo nos últimos 30 dias', contrib: 'nos últimos 30 dias', out: 'Quem não jogou no período não aparece. ' },
+    semana: { label: 'Última semana', medias: 'Médias reais por jogo nos últimos 7 dias', contrib: 'nos últimos 7 dias', out: 'Quem não jogou no período não aparece. ' },
+    jogo: { label: 'Último jogo', medias: 'Números do último jogo de cada time', contrib: 'no último jogo', out: 'Quem não atuou no último jogo do time não aparece. ' },
+  };
+  const periodKey = () => (PERIODS[state.view.period] ? state.view.period : 'temporada');
+  // jogou no período? em "Último jogo", conta o último jogo do time, não uma partida antiga do jogador
+  const inPeriod = (p, k) => !!p[k] && !(k === 'jogo' && p.fora > 0);
+  // parte dos jogos do time que ele disputou no período
+  const share = (p, k) => (k === 'jogo' ? 1 : Math.min(p[k].J / ((k === 'temporada' ? p.jogos_time : (p.jogos_periodo || {})[k]) || p[k].J), 1));
   function board() {
     if (state.tab === 'dynasty') return ranking();
-    const key = state.tab + JSON.stringify(valueCfg());
+    const k = periodKey(), key = state.tab + (state.tab === 'temporada' ? k : '') + JSON.stringify(valueCfg());
     if (!state.cache[key]) {
       const rows = state.tab === 'temporada'
-        ? state.season.jogadores.map((p) => Object.assign({ id: p.id, nome: p.nome, time: p.time, idade: p.idade }, p.temporada,
-          { JOGOS_DYN: Math.min(p.temporada.J / p.jogos_time, 1) }))
+        ? state.season.jogadores.filter((p) => inPeriod(p, k)).map((p) => Object.assign({ id: p.id, nome: p.nome, time: p.time, idade: p.idade }, p[k],
+          { JOGOS_DYN: share(p, k) }))
         : state.data.jogadores.map((p) => Object.assign({ id: p.id, nome: p.nome, time: p.time, idade: p.idade }, p.proj.t1,
           { JOGOS_DYN: p.proj.t1.JOGOS }));
       state.cache[key] = V.rankSeason(rows, valueCfg());
     }
     return state.cache[key];
   }
-  const lineOf = (id) => (state.tab === 'temporada' ? state.sById[id].temporada : state.byId[id].proj.t1);
+  const lineOf = (id) => (state.tab === 'temporada' ? state.sById[id][periodKey()] : state.byId[id].proj.t1);
 
   // ---------- estatísticas (GoatCounter: anônimo, sem cookies) ----------
   // O site muda de tela pelo "#", que o contador ignora; por isso cada tela é contada aqui, com um caminho próprio.
@@ -253,6 +272,7 @@
           countHost = h('span', { class: 'count' }))),
       configPanel(),
       window.OBLeague.invite() || '',
+      periodToggle() || '',
       h('div', {}, headHost = h('div', { class: 'floathead', 'aria-hidden': 'true', hidden: true }), tableHost = h('div', { class: 'tablewrap', onscroll: syncHead })),
       h('p', { class: 'hint' }, 'Valor = ' + T.value + T.stats,
         `Dados até ${dataBR(state.tab === 'temporada' ? state.season.data_corte : state.data.data_corte)}. `, h('a', { href: '#/como-funciona' }, 'Como funciona')));
@@ -260,6 +280,14 @@
     renderTable();
   }
 
+  function periodToggle() {
+    if (state.tab !== 'temporada') return null;
+    const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Período das estatísticas' });
+    const paint = () => seg.replaceChildren(...Object.entries(PERIODS).map(([k, x]) => h('button', { type: 'button', class: periodKey() === k ? 'on' : '',
+      'aria-pressed': String(periodKey() === k), onclick: () => { state.view.period = k; store.set(VIEW_KEY, state.view); paint(); renderTable(); } }, x.label)));
+    paint();
+    return h('div', { class: 'tools period' }, seg);
+  }
   function viewToggle() {
     const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'O que mostrar nas colunas' });
     for (const [k, label] of [['medias', 'Médias'], ['contrib', 'Contribuição']]) {
@@ -477,7 +505,7 @@
         const v = col.get(r);
         let cell;
         if (col.key === 'nome') {
-          cell = h('td', { class: col.cls }, mineIcon(r.id), h('a', { href: '#/jogador/' + encodeURIComponent(r.id) }, r.nome),
+          cell = h('td', { class: col.cls }, mineIcon(r.id), h('a', { href: '#/jogador/' + encodeURIComponent(r.id) }, r.nome), injuryBadge(r.id),
             trend(p) ? trendIcon(trend(p)) : null,
             p.ajustes ? h('span', { class: 'badge', title: 'Ajuste do analista: ' + p.ajustes.map((a) => a.nota_publica).join(' / ') }, 'A') : null,
             (p.tags || []).slice(0, 2).map((t) => h('span', { class: 'tag' }, t.replace(/_/g, ' '))));
@@ -500,13 +528,15 @@
       }
       body.append(tr);
     }
+    const T = state.tab === 'temporada' ? PERIODS[periodKey()] : TABS[state.tab];
     const capText = state.view.mode === 'contrib'
-      ? `Contribuição de cada categoria ${TABS[state.tab].contrib} (0 = média dos jogadores de elenco; verde ajuda, vermelho atrapalha). `
-      : TABS[state.tab].medias + ' (verde ajuda o seu time, vermelho atrapalha). ';
+      ? `Contribuição de cada categoria ${T.contrib} (0 = média dos jogadores de elenco; verde ajuda, vermelho atrapalha). `
+      : T.medias + ' (verde ajuda o seu time, vermelho atrapalha). ';
     const table = h('table', { 'aria-describedby': 'tcap' }, h('thead', {}, thead), body);
     // a legenda fica fora da tabela para quebrar linha na largura da tela (a tabela pode rolar de lado)
-    const cap = h('p', { class: 'tcap muted small', id: 'tcap' }, capText, h('b', {}, 'Clique em um jogador para ver a análise completa.'),
-      leagueInUse() && leagueInUse().elenco.length ? [' ', h('span', { class: 'mine', 'aria-hidden': 'true' }), ` = no seu time (${leagueInUse().nome}).`] : null);
+    const cap = h('p', { class: 'tcap muted small', id: 'tcap' }, capText, T.out || '', h('b', {}, 'Clique em um jogador para ver a análise completa.'),
+      leagueInUse() && leagueInUse().elenco.length ? [' ', h('span', { class: 'mine', 'aria-hidden': 'true' }), ` = no seu time (${leagueInUse().nome}).`] : null,
+      state.injuries ? [' ', h('span', { class: 'gout', 'aria-hidden': 'true' }, '3G'), '= lesionado, deve perder cerca de 3 jogos.'] : null);
     tableHost.replaceChildren(trendFilterBar(counts), cap, list.length ? table : h('p', { class: 'empty' }, 'Nenhum jogador encontrado.'));
     buildHead();
   }
@@ -781,7 +811,8 @@
     const P = (...k) => h('p', {}, ...k);
     app.append(h('div', { class: 'prose' },
       h('h1', {}, 'Como funciona'), dateNote(),
-      P(`Projeções atualizadas com dados até ${dataBR(d.data_corte)} (temporada ${d.temporada}). O modelo roda uma vez por mês, com revisão humana antes de publicar.`),
+      P(`Projeções atualizadas com dados até ${dataBR(d.data_corte)} (temporada ${d.temporada}). O modelo roda uma vez por mês, com revisão humana antes de publicar. ` +
+        'As estatísticas da temporada e as lesões são atualizadas todo dia, por volta das 9h (horário de Brasília).'),
       ...S('1. Projeção estatística',
         P('Para cada jogador, o modelo projeta separadamente a produção por 36 minutos em cada categoria, os minutos por jogo e a fração de jogos que ele deve disputar. ' +
           'O ponto de partida combina a temporada atual com as três anteriores, dando mais peso ao que é mais recente, e puxa amostras pequenas para a média da liga.'),
@@ -815,7 +846,7 @@
         P('Na página do jogador, "Onde ele ajuda o seu time" compara cada categoria com os jogadores que estariam nos elencos da sua liga: ' +
           '"top 10%" quer dizer que ele é melhor que 90% deles naquela categoria.')),
       ...S('As três listas',
-        P('Ranking da temporada: o que cada jogador já fez, com as médias reais e os jogos que perdeu. Projeção: o que esperar até o fim desta temporada. ' +
+        P('Ranking da temporada: o que cada jogador já fez, com as médias reais e os jogos que perdeu, na temporada inteira, no último mês, na última semana ou no último jogo. Projeção: o que esperar até o fim desta temporada. ' +
           'Dynasty: esta temporada e as cinco próximas. As três usam a mesma conta de valor e a mesma configuração de liga.')),
       ...S('Força do time e confrontos',
         P('Com login, você monta o seu time e o time titular recebe uma nota de 0 a 100: a chance de vencer uma melhor de 5 rodadas contra o time titular médio da sua liga, com empate valendo meio. ' +
@@ -824,7 +855,7 @@
           'tocos e roubos variam muito, pontos e rebotes de um time variam menos. Testamos em 3.000 confrontos montados com jogos passados, e quando a conta dizia 65% o time vencia perto de 65% das vezes. O teste usou médias de 20 jogos ou mais: períodos curtos são menos confiáveis. ' +
           'Lesões de última hora não entram na conta.')),
       ...S('Lesões',
-        P('A página do jogador e Meu time mostram quem está fora ou é dúvida, com a data de retorno estimada pela ESPN, atualizada uma vez por dia. ' +
+        P('Os rankings, a página do jogador, Meu time e o Confronto mostram quem está fora ou é dúvida, com a data de retorno estimada pela ESPN, atualizada uma vez por dia. ' +
           '"16G" quer dizer que ele deve perder cerca de 16 jogos do time a partir de hoje. É só uma informação: não muda a nota, as projeções nem os rankings.')),
       ...S('O que fica salvo',
         P('Sem login, a configuração do ranking e os salários que você informar ficam só neste navegador.'),
@@ -840,7 +871,7 @@
     state.cfg = cleanCfg(store.get(CFG_KEY, {}));
     const v = store.get(VIEW_KEY, {});
     state.view = { mode: v.mode === 'contrib' ? 'contrib' : 'medias', sort: typeof v.sort === 'string' ? v.sort : 'rank',
-      dir: v.dir === 1 || v.dir === -1 ? v.dir : null, q: '' };
+      dir: v.dir === 1 || v.dir === -1 ? v.dir : null, q: '', period: PERIODS[v.period] ? v.period : 'temporada' };
     const sal = store.get(SAL_KEY, {});
     state.salaries = {};
     for (const [k, x] of Object.entries(sal && typeof sal === 'object' ? sal : {})) if (Number.isFinite(Number(x))) state.salaries[k] = Number(x);

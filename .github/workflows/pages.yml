@@ -1,5 +1,5 @@
-# Publica a pasta site/ no GitHub Pages a cada push na main e uma vez por dia, para atualizar as lesões (CLAUDE.md, seção 32).
-# Não baixa estatísticas nem roda o modelo: isso é feito localmente, uma vez por mês. O arquivo de lesões não gera commit.
+# Publica a pasta site/ no GitHub Pages a cada push na main e uma vez por dia, para atualizar estatísticas e lesões (CLAUDE.md, seção 33).
+# Não roda o modelo: projeções e dynasty são feitas localmente, uma vez por mês. Os arquivos do dia não geram commit.
 name: Publicar site
 
 on:
@@ -7,7 +7,7 @@ on:
     branches: [main]
     paths: ["site/**", ".github/workflows/pages.yml"]
   schedule:
-    - cron: "17 21 * * *"      # 18h17 em Brasília, antes dos jogos da noite
+    - cron: "0 12 * * *"       # 9h em Brasília, depois dos últimos jogos da noite
   workflow_dispatch:
 
 permissions:
@@ -27,14 +27,13 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - name: Atualizar lesões
-        # se a ESPN falhar, mantém a versão que já está no ar; o site esconde sozinho dados com mais de 4 dias
-        run: |
-          python3 -m pipeline.injuries || {
-            echo "::warning::Lesões não atualizadas; mantida a última versão publicada"
-            curl -fsS -m 30 -o /tmp/lesoes.json https://michelbraga.github.io/project-orange-ball/data/lesoes.json \
-              && python3 -m json.tool /tmp/lesoes.json > /dev/null && cp /tmp/lesoes.json site/data/lesoes.json || true
-          }
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q pandas==3.1.1 pyarrow==26.0.1
+      - name: Atualizar estatísticas e lesões
+        # se a ESPN falhar, o próprio comando mantém a última versão boa e avisa; o site é publicado do mesmo jeito
+        run: python -m pipeline.daily
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

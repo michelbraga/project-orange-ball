@@ -67,7 +67,7 @@
 
   // ---------- ligas ----------
   const REST = '/rest/v1/ligas';
-  const COLS = 'id,nome,config,elenco,titulares,adversario,monitorados,padrao_em';
+  const COLS = '*';      // sem lista fixa: uma coluna nova ainda não criada no banco não derruba o site
   const local = (fn) => { const d = read(TESTE) || { on: true, ligas: [] }; const out = fn(d); write(TESTE, d); return out; };
   const leagues = {
     async list() {
@@ -75,7 +75,7 @@
       return api(`${REST}?select=${COLS}&order=criada_em`);
     },
     async create(l) {
-      if (mode === 'teste') return local((d) => { const x = Object.assign({ id: crypto.randomUUID(), elenco: [], titulares: [], adversario: [], monitorados: [] }, l); d.ligas.push(x); return x; });
+      if (mode === 'teste') return local((d) => { const x = Object.assign({ id: crypto.randomUUID(), elenco: [], titulares: [], adversario: [], monitorados: [], adversarios: [] }, l); d.ligas.push(x); return x; });
       return (await api(`${REST}?select=${COLS}`, { method: 'POST', body: l, returning: true }))[0];
     },
     async update(id, patch) {

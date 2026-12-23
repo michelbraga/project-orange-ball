@@ -36,6 +36,8 @@ from nba_api.stats.endpoints import (
     playerindex,
 )
 
+from pipeline import current_season_start, season_str  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
 CACHE = ROOT / "data" / "cache"
@@ -45,16 +47,6 @@ FIRST_DASH_SEASON = 1996     # 1996-97: primeira com LeagueDashPlayerStats (idad
 PAUSE = 0.8                  # segundos entre requisições
 TIMEOUT = 60
 RETRIES = 5
-
-
-def season_str(start_year: int) -> str:
-    return f"{start_year}-{str(start_year + 1)[-2:]}"
-
-
-def current_season_start(today: dt.date | None = None) -> int:
-    today = today or dt.date.today()
-    # A temporada regular começa em outubro; antes disso, a corrente é a do ano anterior.
-    return today.year if today.month >= 10 else today.year - 1
 
 
 def call(fn, what: str):
