@@ -783,8 +783,12 @@
       await Promise.race([got, new Promise((r) => setTimeout(r, 3000))]);
       shown = true;
     }
-    document.getElementById('snapshot-date').textContent = `Projeções com dados até ${dataBR(state.data.data_corte)}` +
-      (state.season ? `; estatísticas da temporada até ${dataBR(state.season.data_corte)}.` : '.');
+    // aviso no topo de todas as telas; se as estatísticas forem mais novas que as projeções, mostra as duas datas
+    const dStats = state.season && state.season.data_corte, dProj = state.data.data_corte;
+    const note = document.getElementById('data-date');
+    note.textContent = !dStats || dStats === dProj ? `Conteúdo com dados da NBA atualizados até ${dataBR(dProj)}.`
+      : `Conteúdo com dados da NBA: estatísticas até ${dataBR(dStats)} e projeções até ${dataBR(dProj)}.`;
+    note.hidden = false;
     window.addEventListener('hashchange', route);
     route();
   }

@@ -560,3 +560,9 @@ O app foi publicado no Google (informado pelo autor), então qualquer conta Goog
 - **A liga padrão fica na conta:** coluna `padrao_em` (data) da tabela `ligas`; vale a mais recente e, sem nenhuma, a primeira liga criada. Troca-se por "Tornar padrão" nos rankings ou em Minhas ligas.
 - **Ajustar nos rankings nunca altera a liga salva:** a mudança vale para as três listas até recarregar a página, trocar de liga ou clicar em "Voltar para <liga>". A liga só muda em Minhas ligas > Ajustes.
 - Estratégia, peso das temporadas e % do cap não fazem parte da liga: são preferências do navegador e continuam ao trocar de liga.
+
+## 27. Aviso da data dos dados (2026-12-23)
+
+- Uma linha no topo de todas as telas do site diz até que dia vão os dados da NBA. A data vem dos próprios arquivos (`data_corte`), sem edição manual, e por isso saiu do rodapé.
+- Se as estatísticas forem atualizadas (`make stats`) sem rodar o modelo, o aviso mostra as duas datas: a das estatísticas e a das projeções.
+- A política de privacidade não tem o aviso, porque não usa dados da NBA.
