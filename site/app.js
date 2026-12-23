@@ -18,10 +18,10 @@
   // as três listas públicas: o que mudou, o que esperar daqui para a frente e o valor de longo prazo
   const TABS = {
     temporada: { path: '#/', title: () => `Ranking da temporada ${state.data.temporada}`, gc: ['/', 'Ranking da temporada'],
-      value: 'quanto o jogador rendeu acima do último titular da liga no período escolhido, contando os jogos que perdeu. ',
+      value: 'quanto o jogador rendeu acima do último titular da liga no período escolhido, pelas médias por jogo. Jogos perdidos não descontam. ',
       stats: 'As médias são as reais, por jogo. ', medias: 'Médias reais por jogo na temporada', contrib: 'na temporada' },
     projecao: { path: '#/projecao', title: () => `Projeção para o resto da temporada ${state.data.temporada}`, gc: ['/projecao', 'Projeção da temporada'],
-      value: 'quanto o jogador deve render acima do último titular da liga até o fim desta temporada, contando os jogos que deve perder. ',
+      value: 'quanto o jogador deve render acima do último titular da liga até o fim desta temporada, pelas médias por jogo. Jogos perdidos não descontam. ',
       stats: '', medias: 'Médias por jogo projetadas para o restante da temporada', contrib: 'no restante da temporada' },
     dynasty: { path: '#/dynasty', title: () => 'Ranking dynasty', gc: ['/dynasty', 'Ranking dynasty'],
       value: 'quanto o jogador rende acima do último titular da liga, somando as próximas temporadas pelos pesos da estratégia. ',
@@ -105,26 +105,30 @@
     if (!p || Date.now() - Date.parse(L.atualizado) > 4 * 864e5) return null;      // dado velho engana mais do que ajuda
     const today = todayET(), over = p.retorno > L.fim, games = (L.agenda[p.time] || []).filter((d) => d >= today && d < p.retorno).length;
     if (p.retorno < today) return null;
-    return { games, over, part: p.lesao, out: p.status === 'fora', back: over ? 'fora da temporada' : p.retorno === today ? 'pode voltar hoje' : `volta ~${dataBR(p.retorno).slice(0, 5)}` };
+    const open = !!p.sem_prazo && !over && p.status === 'fora', day = dataBR(p.retorno).slice(0, 5);
+    // sem prazo definido, a data da ESPN é só o mínimo: "3G+"
+    return { games, open, tag: games ? `${games}G${open ? '+' : ''}` : '', part: p.lesao, out: p.status === 'fora',
+      miss: games ? `deve perder ${open ? 'pelo menos' : 'cerca de'} ${games} ${games > 1 ? 'jogos' : 'jogo'}` : '',
+      back: over ? 'fora da temporada' : open ? `sem prazo definido, não antes de ~${day}` : p.retorno === today ? 'pode voltar hoje' : `volta ~${day}` };
   }
-  const gamesTag = (n) => (n ? h('span', { class: 'gout', title: `Deve perder cerca de ${n} ${n > 1 ? 'jogos' : 'jogo'}` }, `${n}G`) : null);
+  const gamesTag = (x) => (x.tag ? h('span', { class: 'gout', title: x.miss }, x.tag) : null);
   // versão curta, para listas
   function injuryTag(id) {
     const x = injury(id);
-    return x && h('span', { class: 'absent' }, gamesTag(x.games), `${x.out ? 'Fora' : 'Dúvida'}${x.part ? ': ' + x.part : ''} · ${x.back}`);
+    return x && h('span', { class: 'absent', title: x.back }, gamesTag(x), `${x.out ? 'Fora' : 'Dúvida'}${x.part ? ': ' + x.part : ''} · ${x.open ? 'sem prazo definido' : x.back}`);
   }
   // etiqueta mínima, para os rankings: "3G", ou "Fora"/"Dúvida" quando não há jogo a perder na conta; o resto aparece ao passar o mouse
   function injuryBadge(id) {
     const x = injury(id);
     if (!x) return null;
-    const t = `${x.out ? 'Fora' : 'Dúvida'}${x.part ? ': ' + x.part : ''} · ${x.back}${x.games ? ` · deve perder cerca de ${x.games} ${x.games > 1 ? 'jogos' : 'jogo'}` : ''} (estimativa da ESPN)`;
-    return h('span', { class: 'gout inj' + (x.out ? '' : ' doubt'), title: t, 'aria-label': t, role: 'img' }, x.games ? `${x.games}G` : x.out ? 'Fora' : 'Dúvida');
+    const t = `${x.out ? 'Fora' : 'Dúvida'}${x.part ? ': ' + x.part : ''} · ${x.back}${x.miss ? ' · ' + x.miss : ''} (estimativa da ESPN)`;
+    return h('span', { class: 'gout inj' + (x.out ? '' : ' doubt'), title: t, 'aria-label': t, role: 'img' }, x.tag || (x.out ? 'Fora' : 'Dúvida'));
   }
   // versão completa, para a página do jogador
   function injuryNote(id) {
     const x = injury(id);
-    return x && h('p', { class: 'injury' }, gamesTag(x.games), h('b', {}, x.out ? 'Fora' : 'Dúvida'), `${x.part ? ': ' + x.part : ''} · ${x.back}`,
-      x.games ? ` · deve perder cerca de ${x.games} ${x.games > 1 ? 'jogos' : 'jogo'}` : '', '. ',
+    return x && h('p', { class: 'injury' }, gamesTag(x), h('b', {}, x.out ? 'Fora' : 'Dúvida'), `${x.part ? ': ' + x.part : ''} · ${x.back}`,
+      x.miss ? ' · ' + x.miss : '', '. ',
       h('span', { class: 'muted small' }, 'Estimativa da ', h('a', { href: 'https://www.espn.com/nba/injuries', rel: 'noopener' }, 'ESPN'), `, atualizada em ${dataBR(state.injuries.atualizado)}.`));
   }
   function useLeague(id) {
@@ -177,17 +181,16 @@
   const periodKey = () => (PERIODS[state.view.period] ? state.view.period : 'temporada');
   // jogou no período? em "Último jogo", conta o último jogo do time, não uma partida antiga do jogador
   const inPeriod = (p, k) => !!p[k] && !(k === 'jogo' && p.fora > 0);
-  // parte dos jogos do time que ele disputou no período
-  const share = (p, k) => (k === 'jogo' ? 1 : Math.min(p[k].J / ((k === 'temporada' ? p.jogos_time : (p.jogos_periodo || {})[k]) || p[k].J), 1));
+  // JOGOS_DYN = 1: ausências não descontam nestas duas listas (decisão do autor); só no dynasty
   function board() {
     if (state.tab === 'dynasty') return ranking();
     const k = periodKey(), key = state.tab + (state.tab === 'temporada' ? k : '') + JSON.stringify(valueCfg());
     if (!state.cache[key]) {
       const rows = state.tab === 'temporada'
         ? state.season.jogadores.filter((p) => inPeriod(p, k)).map((p) => Object.assign({ id: p.id, nome: p.nome, time: p.time, idade: p.idade }, p[k],
-          { JOGOS_DYN: share(p, k) }))
+          { JOGOS_DYN: 1 }))
         : state.data.jogadores.map((p) => Object.assign({ id: p.id, nome: p.nome, time: p.time, idade: p.idade }, p.proj.t1,
-          { JOGOS_DYN: p.proj.t1.JOGOS }));
+          { JOGOS_DYN: 1 }));
       state.cache[key] = V.rankSeason(rows, valueCfg());
     }
     return state.cache[key];
@@ -827,7 +830,7 @@
         h('ul', {},
           h('li', {}, 'Cada categoria vira um z-score: quanto o jogador está acima ou abaixo da média dos jogadores que estariam nos elencos da sua liga. ' +
             'FG% e FT% contam pelo impacto, que pesa mais para quem arremessa mais. Valores muito extremos numa categoria só contam parcialmente, para não superestimar especialistas.'),
-          h('li', {}, 'Os jogos que o jogador deve perder são preenchidos por um reserva. Para o valor dynasty, a disponibilidade é a média de vários anos, para uma lesão recente pesar pouco.'),
+          h('li', {}, 'No dynasty, os jogos que o jogador deve perder são preenchidos por um reserva. A disponibilidade é a média de vários anos, para uma lesão recente pesar pouco. No ranking da temporada e na projeção, ausências não descontam: vale a média por jogo.'),
           h('li', {}, 'O valor é quanto ele rende acima do último titular da liga (times × titulares). Em ligas profundas, essa linha é mais baixa e jogadores medianos valem mais.'),
           h('li', {}, 'O valor dynasty soma esta temporada e as cinco próximas, com pesos que dependem da estratégia do seu time. Os jovens (até 25 anos) recebem um desconto de incerteza que cresce a cada temporada: no histórico, o modelo exagera o futuro distante deles.')),
         h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Temporada'), Object.keys(V.STRATEGIES).map((k) => h('th', {}, STRAT_LABEL[k])))),
@@ -846,7 +849,7 @@
         P('Na página do jogador, "Onde ele ajuda o seu time" compara cada categoria com os jogadores que estariam nos elencos da sua liga: ' +
           '"top 10%" quer dizer que ele é melhor que 90% deles naquela categoria.')),
       ...S('As três listas',
-        P('Ranking da temporada: o que cada jogador já fez, com as médias reais e os jogos que perdeu, na temporada inteira, no último mês, na última semana ou no último jogo. Projeção: o que esperar até o fim desta temporada. ' +
+        P('Ranking da temporada: o que cada jogador já fez, com as médias reais, na temporada inteira, no último mês, na última semana ou no último jogo. Projeção: o que esperar até o fim desta temporada. ' +
           'Dynasty: esta temporada e as cinco próximas. As três usam a mesma conta de valor e a mesma configuração de liga.')),
       ...S('Força do time e confrontos',
         P('Com login, você monta o seu time e o time titular recebe uma nota de 0 a 100: a chance de vencer uma melhor de 5 rodadas contra o time titular médio da sua liga, com empate valendo meio. ' +
@@ -856,7 +859,7 @@
           'Lesões de última hora não entram na conta.')),
       ...S('Lesões',
         P('Os rankings, a página do jogador, Meu time e o Confronto mostram quem está fora ou é dúvida, com a data de retorno estimada pela ESPN, atualizada uma vez por dia. ' +
-          '"16G" quer dizer que ele deve perder cerca de 16 jogos do time a partir de hoje. É só uma informação: não muda a nota, as projeções nem os rankings.')),
+          '"16G" quer dizer que ele deve perder cerca de 16 jogos do time a partir de hoje; "16G+", que não há prazo definido e serão pelo menos 16. É só uma informação: não muda a nota, as projeções nem os rankings.')),
       ...S('O que fica salvo',
         P('Sem login, a configuração do ranking e os salários que você informar ficam só neste navegador.'),
         P('Com login (opcional, pela sua conta Google), guardamos no nosso banco de dados o seu nome, e-mail e o endereço da sua foto, recebidos do Google, e as ligas e times que você criar. ' +

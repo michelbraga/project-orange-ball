@@ -518,7 +518,7 @@ O primeiro snapshot (2026-11) foi gerado mas **não foi commitado**, à espera d
 Substitui o "sem login" e o "sem contas de usuário" das seções 1 e 10. As listas continuam abertas; o login só é preciso para criar ligas.
 
 **Área pública:** `#/` ranking da temporada (médias reais), `#/projecao` resto da temporada e `#/dynasty` (o ranking original). Mesma tabela, configuração e filtros nas três.
-- As duas listas novas usam a mesma conta de valor, com uma temporada só (`rankSeason` em `value.js`). Na da temporada, a disponibilidade é jogos disputados ÷ jogos do time; na projeção, a fração de jogos prevista para o restante (`JOGOS`).
+- As duas listas novas usam a mesma conta de valor, com uma temporada só (`rankSeason` em `value.js`). Ausências não descontam em nenhuma das duas (seção 35).
 - Estratégia, % do cap e peso das temporadas só aparecem no dynasty.
 
 **Estatísticas realizadas:** `pipeline/season.py` gera `site/data/temporada.json` (temporada, 30 dias, 7 dias e último jogo). São fatos, separados dos snapshots. **`make stats`** baixa os jogos e atualiza só esse arquivo, sem rodar o modelo; `make build` também o regenera.
@@ -626,9 +626,18 @@ Substitui os pesos da seção 6.3, o valor residual e o desconto por minutos de 
 
 ## 34. Período no ranking da temporada e Confronto completo (2026-12-23)
 
-- **Ranking da temporada por período:** temporada inteira, último mês, última semana ou último jogo. Quem não jogou no período sai da lista. A disponibilidade é a parte dos jogos do time no período (`jogos_periodo` em `temporada.json`).
+- **Ranking da temporada por período:** temporada inteira, último mês, última semana ou último jogo. Quem não jogou no período sai da lista. Ausências não descontam (seção 35).
   - Em "Último jogo" conta o último jogo **do time**: quem ficou fora dele não aparece. Em Meu time e no Confronto continua valendo a última partida de cada jogador.
   - Os triângulos de tendência não mudam com o período.
 - **Confronto:** abaixo da comparação, uma tabela para cada time, com as médias por jogador e o total na última linha. Tudo segue o período.
 - **Adversários salvos:** até 40 por liga, na coluna `adversarios` (jsonb) da própria liga. Por isso não aparecem em outras ligas e somem junto com ela. O adversário em edição continua em `adversario`.
   - O site lê as ligas com `select=*`: enquanto a coluna não existir no banco, ele funciona e só não oferece salvar.
+
+## 35. Ausências só descontam no dynasty (2026-12-23)
+
+- **Ranking da temporada (todos os períodos) e Projeção usam só a média por jogo.** Decisão do autor: Edwards, com 4 dos 30 jogos, caía para perto do 290º. Quem tem um jogo no período já conta com ele; quem não tem nenhum sai da lista.
+  - Consequência aceita: amostras de um ou dois jogos podem subir muito. A coluna J mostra o número de jogos.
+  - A coluna "% jogos" da Projeção continua, só como informação.
+- **Nota do time e Confronto** já seguiam essa regra: um jogo no período conta, nenhum jogo vale zero.
+- **O dynasty não mudou:** segue com a disponibilidade de vários anos.
+- **Lesão sem prazo ("3G+"):** a ESPN preenche uma data mesmo quando o texto dela diz que não há prazo (caso do Edwards: 28/12 na data, "without a firm timetable" no texto, e a imprensa falando em meados ou fim de janeiro). Nesses casos (`sem_prazo` em `lesoes.json`), o site trata a data como mínimo.

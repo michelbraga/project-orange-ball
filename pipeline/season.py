@@ -52,12 +52,9 @@ def build(logs: pd.DataFrame, season: str, ages: dict | None = None) -> dict:
     records = {k: f.to_dict("index") for k, f in frames.items()}
     ages = ages or {}
     players = []
-    # jogos do time em cada janela: a parte que o jogador disputou é a disponibilidade dele no ranking do período
-    in_window = {k: {t: int((x > (last - pd.Timedelta(days=n)).to_datetime64()).sum()) for t, x in team_dates.items()} for k, n in WINDOWS.items()}
     for pid, r in latest.iterrows():
         p = {"id": str(pid), "nome": r["PLAYER_NAME"], "time": r["TEAM_ABBREVIATION"], "idade": ages.get(str(pid)),
              "jogos_time": int(team_games[r["TEAM_ABBREVIATION"]]),
-             "jogos_periodo": {k: in_window[k][r["TEAM_ABBREVIATION"]] for k in WINDOWS},
              "fora": int((team_dates[r["TEAM_ABBREVIATION"]] > r["GAME_DATE"].to_datetime64()).sum()),   # jogos seguidos que perdeu
              "ultimo": {"data": r["GAME_DATE"].date().isoformat(), "partida": r["MATCHUP"], "resultado": r["WL"]}}
         for k in frames:

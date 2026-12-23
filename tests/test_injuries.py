@@ -1,7 +1,7 @@
 """Lesões da ESPN: nomes, dias de jogo e o formato lido pelo site."""
 import datetime as dt
 
-from pipeline.injuries import build, norm
+from pipeline.injuries import OPEN, build, norm
 
 
 def inj(name, status, back, part="Knee"):
@@ -12,6 +12,12 @@ def test_names_match_despite_accents_and_suffixes():
     assert norm("Luka Dončić") == norm("Luka Doncic")
     assert norm("Jimmy Butler III") == norm("Jimmy Butler")
     assert norm("Nickeil Alexander-Walker") == norm("Nickeil Alexander Walker")
+
+
+def test_open_ended_comment_marks_the_date_as_a_minimum():
+    for text, hit in (("remains without a firm timetable to return.", True), ("should be considered week-to-week", True), ("there is still no timetable", True),
+                      ("can be considered out indefinitely", True), ("The timeline for a return is likely to keep him out", False), ("is progressing well", False)):
+        assert bool(OPEN.search(text)) == hit, text
 
 
 def test_build_uses_east_coast_days_and_skips_unknown_players():

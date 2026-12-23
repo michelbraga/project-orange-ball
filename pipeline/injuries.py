@@ -24,6 +24,8 @@ OUT = DATA / "lesoes.json"
 API = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba"
 ET = ZoneInfo("America/New_York")        # o "dia do jogo" da NBA é o da costa leste
 STATUS = {"Out": "fora", "Day-To-Day": "duvida"}
+# a ESPN sempre preenche uma data, mesmo quando o texto dela diz que não há prazo; aí a data vale só como mínimo
+OPEN = re.compile(r"(?:without an? (?:\w+ )?|(?:is|still) no )time(?:table|line)|week-to-week|indefinitely", re.I)
 PART = {"Knee": "joelho", "Ankle": "tornozelo", "Hamstring": "posterior da coxa", "Back": "costas", "Foot": "pé", "Achilles": "tendão de Aquiles",
         "Calf": "panturrilha", "Shoulder": "ombro", "Toe": "dedo do pé", "Illness": "doença", "Groin": "virilha", "Concussion": "concussão",
         "Hip": "quadril", "Neck": "pescoço", "Wrist": "punho", "Personal": "motivo pessoal", "Teeth": "dente", "Hand": "mão", "Heel": "calcanhar",
@@ -66,6 +68,8 @@ def build(injuries: dict, schedules: dict[str, dict], names: dict[str, set[str]]
                 missing.append(i["athlete"]["displayName"])
                 continue
             players[next(iter(ids))] = {"status": status, "lesao": PART.get(i["details"].get("type"), ""), "retorno": back, "time": team["id"]}
+            if OPEN.search(f"{i.get('shortComment')} {i.get('longComment')}"):
+                players[next(iter(ids))]["sem_prazo"] = True
             agenda[team["id"]] = [d for d in days if d >= today]
     return {"schema": 1, "fonte": "ESPN", "atualizado": now.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), "fim": end,
             "jogadores": players, "agenda": agenda}, missing
