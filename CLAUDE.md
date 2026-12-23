@@ -538,7 +538,9 @@ Substitui o "sem login" e o "sem contas de usuário" das seções 1 e 10. As lis
 
 **Política de privacidade:** `site/privacidade.html`, revisada pelo autor. Atualizar se mudar o que é guardado.
 
-**Em aberto:** clicar em *Publish app* no Google depois que o site estiver no ar; até lá só entram os *test users*. O plano grátis do Supabase pausa o projeto após 1 semana sem uso.
+**No ar desde 2026-12-23:** o autor entrou com o Google no site publicado e viu as ligas salvas. O provedor Email está desligado no Supabase, para nunca sair e-mail automático: não religar.
+
+**Em aberto:** clicar em *Publish app* no Google (até lá só entram os *test users*) e trocar o *Site URL* do Supabase, que ainda é `http://localhost:3000`. O plano grátis do Supabase pausa o projeto após 1 semana sem uso.
 
 ## 25. Monitorados e titulares por arrastar e soltar (2026-12-23)
 
