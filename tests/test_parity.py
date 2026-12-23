@@ -8,7 +8,7 @@ import pytest
 from py_mini_racer import MiniRacer
 
 from pipeline.build import from_json
-from pipeline.value import ALL_CATS, League, dynasty
+from pipeline.value import ALL_CATS, HORIZONS, League, dynasty
 
 ROOT = Path(__file__).resolve().parents[1]
 JS = (ROOT / "site" / "value.js").read_text(encoding="utf-8")
@@ -23,6 +23,7 @@ CONFIGS = [
     ({"strategy": "reconstrucao", "categories": ["PTS", "AST", "FG_PCT"]},
      {"strategy": "reconstrucao", "categories": ("PTS", "AST", "FG_PCT")}),
     ({"horizonWeights": [1, 0, 0]}, {"horizon_weights": (1, 0, 0)}),
+    ({"horizonWeights": [0, 0, 0, 0, 0, 1]}, {"horizon_weights": (0, 0, 0, 0, 0, 1)}),
 ]
 
 
@@ -31,7 +32,7 @@ def synthetic(n=60, seed=1):
     players = []
     for i in range(n):
         proj = {}
-        for h in ("t1", "t2", "t3"):
+        for h in HORIZONS:
             fga, fta = rng.uniform(3, 20), rng.uniform(0, 8)
             proj[h] = {"MIN": rng.uniform(10, 37), "JOGOS": rng.uniform(0.3, 1), "JOGOS_DYN": rng.uniform(0.3, 1),
                        **{c: rng.uniform(0.1, 25) for c in ("PTS", "REB", "AST", "STL", "BLK", "FG3M", "TOV")},
@@ -39,6 +40,8 @@ def synthetic(n=60, seed=1):
         players.append({"id": str(1000 + i), "nome": f"P{i}", "time": "BOS", "idade": int(rng.integers(19, 36)),
                         "min_carreira": float(rng.choice([0, 800, 3000, 9000])), "tags": [], "proj": proj})
     players[0]["proj"]["t1"]["FTA"] = players[0]["proj"]["t1"]["FTM"] = 0.0      # sem lances livres
+    for h in ("t4", "t5", "t6"):
+        del players[1]["proj"][h]                                               # prospecto só até t3: repete a última
     return {"jogadores": players}
 
 
@@ -59,7 +62,7 @@ def compare(ctx, data, js_cfg, py_cfg):
     js = pd.DataFrame(js_rank(ctx, data, js_cfg)).set_index("id")
     assert set(js.index) == set(py.index)
     js = js.loc[py.index]
-    for col in ("var_t1", "var_t2", "var_t3", "residual", "valor_dynasty", "pct_teto"):
+    for col in (*(f"var_{t}" for t in HORIZONS), "valor_dynasty", "pct_teto"):
         assert np.allclose(js[col].astype(float), py[col].astype(float), atol=1e-6), col
     assert (js["rank"].to_numpy() == py["rank"].to_numpy()).all()
 

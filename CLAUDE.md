@@ -566,3 +566,19 @@ O app foi publicado no Google (informado pelo autor), então qualquer conta Goog
 - Uma linha logo abaixo do título de todas as telas do site diz até que dia vão os dados da NBA. A data vem dos próprios arquivos (`data_corte`), sem edição manual, e por isso saiu do rodapé.
 - Se as estatísticas forem atualizadas (`make stats`) sem rodar o modelo, o aviso mostra as duas datas: a das estatísticas e a das projeções.
 - A política de privacidade não tem o aviso, porque não usa dados da NBA.
+
+## 28. Dynasty com 6 temporadas (2026-12-23)
+
+Substitui os pesos da seção 6.3, o valor residual e o desconto por minutos de carreira (seções 15.1 a 15.3).
+
+**Motivo:** o autor achou estranho Murray (29 anos) à frente de Edwards e Cade (25). A conta parava na terceira temporada, justo quando os dois passam Murray. As lesões atuais pesavam pouco.
+
+- **Horizonte de t1 a t6** (`N_HORIZONS` em `project.py`), com a mesma curva de idade aplicada ano a ano. Projeções além de t1 continuam fora do site. Quem só tem projeção até t3 (prospecto do analista) repete a última.
+- **Pesos:** título 70/20/10/0/0/0 (igual a antes); equilibrado 27/22/17/14/11/9 (cada temporada vale ~80% da anterior); reconstrução 10/15/20/20/20/15.
+- **Desconto de incerteza por idade:** o VAR positivo de t2 a t6 perde 10, 20, 30, 40 e 50%. Inteiro até os 20 anos, linear e zero aos 26.
+
+**Backtest** (projeções de 15/jan, temporadas 2011 a 2020, contra o valor real das 6 temporadas seguintes):
+- A **ordem não ficou mais precisa**: correlação de 0,617 para 0,606 entre os ~60 primeiros e de 0,671 para 0,682 entre os ~150. O ganho é de equilíbrio entre idades: o excesso de valor de quem tem 27 a 30 anos caiu de 1,39 para 0,32; o de 23 a 26, de 1,25 para 0,65; até 22, de 0,57 para 0,34. Os de 31 ou mais ficam 0,37 abaixo do real.
+- Sem o desconto, o valor de quem tem até 22 anos sairia 1,00 acima do real.
+- **Testado e descartado:** tirar a temporada em andamento da disponibilidade dynasty. Não melhora a previsão, e quem perde muitos jogos num ano segue perdendo mais nos seguintes.
+- A previsão individual de t4 a t6 é fraca, principalmente para jovens.

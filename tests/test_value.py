@@ -73,7 +73,7 @@ def _proj(df, ages=(24, 25, 26)):
 
 def test_dynasty_uses_strategy_weights_and_cap_shares_sum_to_league_cap():
     df = players()
-    lg = small_league(strategy="titulo", residual_weight=0.0)
+    lg = small_league(strategy="titulo")
     r = dynasty(_proj(df), lg)
     w = (0.70, 0.20, 0.10)
     expected = w[0] * r["var_t1"] + w[1] * r["var_t2"] + w[2] * r["var_t3"]
@@ -85,14 +85,18 @@ def test_dynasty_uses_strategy_weights_and_cap_shares_sum_to_league_cap():
     assert r["rank"].tolist() == list(range(1, len(r) + 1))
 
 
-def test_residual_value_only_for_young_players():
+def test_missing_horizons_repeat_the_last_projection_and_old_weights_still_work():
     df = players()
-    proj = _proj(df)
-    proj.loc[(proj.player_id == 0) & (proj.horizonte == "t3"), "idade_h"] = 21.0   # jovem
-    r = dynasty(proj, small_league())
-    assert (r.drop(index=0)["residual"] == 0).all()
-    if r.loc[0, "var_t3"] > 0:
-        assert r.loc[0, "residual"] > 0
+    r = dynasty(_proj(df), small_league(horizon_weights=(0, 0, 0, 0, 0, 1)))      # _proj só vai até t3
+    assert np.allclose(r["var_t6"], r["var_t3"])
+    assert np.allclose(r["valor_dynasty"], r["var_t3"])
+    assert small_league(horizon_weights=(0.5, 0.3, 0.2)).hweights() == (0.5, 0.3, 0.2, 0.0, 0.0, 0.0)
+
+
+def test_strategy_weights_cover_all_horizons_and_sum_to_one():
+    from pipeline.value import HORIZONS, STRATEGIES
+    for w in STRATEGIES.values():
+        assert len(w) == len(HORIZONS) and sum(w) == pytest.approx(1)
 
 
 def test_cap_shares_never_exceeds_cap_and_keeps_total():
@@ -126,19 +130,22 @@ def test_any_subset_of_the_nine_categories_works(cats):
     assert r["pct_teto"].sum() == pytest.approx(4 * 100)
 
 
-def test_uncertainty_discounts_only_inexperienced_players_in_later_seasons():
+def test_uncertainty_discounts_only_young_players_in_later_seasons():
     df = players()
-    proj = _proj(df)
-    proj["min_carreira"] = 10_000.0
-    proj.loc[proj.player_id == 0, "min_carreira"] = 0.0       # novato
-    lg = small_league(residual_weight=0.0, star_power=1.0)
-    base = dynasty(proj.assign(min_carreira=10_000.0), lg)
-    r = dynasty(proj, lg)
-    veteran = r.index[r.index != 0]
-    assert np.allclose(r.loc[veteran, "var_t2"], base.loc[veteran, "var_t2"])
-    if base.loc[0, "var_t3"] > 0:
-        assert r.loc[0, "var_t3"] == pytest.approx(base.loc[0, "var_t3"] * (1 - lg.uncertainty[2]))
-    assert r.loc[0, "var_t1"] == pytest.approx(base.loc[0, "var_t1"])
+    proj = _proj(df)                                          # todos com 30 anos
+    base = dynasty(proj, small_league())
+    best = base.index[0]
+    young = proj.copy()
+    young.loc[young.player_id == best, "idade"] = 20.0        # desconto inteiro
+    mid = proj.copy()
+    mid.loc[mid.player_id == best, "idade"] = 23.0            # metade do desconto
+    r, h = dynasty(young, small_league()), dynasty(mid, small_league())
+    others = base.index[1:]
+    assert np.allclose(r.loc[others, "var_t6"], base.loc[others, "var_t6"])
+    assert r.loc[best, "var_t1"] == pytest.approx(base.loc[best, "var_t1"])
+    assert base.loc[best, "var_t6"] > 0
+    assert r.loc[best, "var_t6"] == pytest.approx(base.loc[best, "var_t6"] * 0.5)
+    assert h.loc[best, "var_t6"] == pytest.approx(base.loc[best, "var_t6"] * 0.75)
 
 
 def test_star_power_gives_the_top_player_a_bigger_share_without_changing_order():

@@ -8,11 +8,11 @@
   const PERCENT = { FG_PCT: ['FGM', 'FGA'], FT_PCT: ['FTM', 'FTA'] };
   const NEGATIVE = { TOV: true };
   const STRATEGIES = {
-    titulo: [0.70, 0.20, 0.10],
-    equilibrado: [0.45, 0.30, 0.25],
-    reconstrucao: [0.20, 0.35, 0.45],
+    titulo: [0.70, 0.20, 0.10, 0, 0, 0],
+    equilibrado: [0.27, 0.22, 0.17, 0.14, 0.11, 0.09],
+    reconstrucao: [0.10, 0.15, 0.20, 0.20, 0.20, 0.15],
   };
-  const HORIZONS = ['t1', 't2', 't3'];
+  const HORIZONS = ['t1', 't2', 't3', 't4', 't5', 't6'];
 
   const DEFAULTS = {
     categories: ALL_CATS.slice(),
@@ -22,14 +22,12 @@
     starters: 6,
     strategy: 'equilibrado',
     horizonWeights: null,
-    residualWeight: 0.04,
-    residualAge: 26,
     minSalaryPct: 0,
     maxSalaryPct: 50,
     zKnee: 2.0,
     zSlope: 0.4,
-    uncertainty: [0, 0.08, 0.15],
-    uncertaintyFullMin: 5000,
+    uncertainty: [0, 0.1, 0.2, 0.3, 0.4, 0.5],
+    uncertaintyAges: [20, 26],
     starPower: 1.2,
   };
 
@@ -39,7 +37,10 @@
     return lg;
   }
   const w = (lg, c) => (lg.weights[c] == null ? 1 : Number(lg.weights[c]));
-  const hweights = (lg) => lg.horizonWeights || STRATEGIES[lg.strategy] || STRATEGIES.equilibrado;
+  const hweights = (lg) => {
+    const hw = lg.horizonWeights || STRATEGIES[lg.strategy] || STRATEGIES.equilibrado;
+    return HORIZONS.map((_, k) => hw[k] || 0);        // pesos antigos tinham só 3 temporadas
+  };
 
   // média e desvio-padrão populacional ignorando valores não finitos (como pandas .mean() / .std(ddof=0))
   function meanStd(xs) {
@@ -144,12 +145,14 @@
   function horizonRows(players, h, which) {
     return players.map((p) => {
       const src = (which && p[which]) || p.proj;
-      return Object.assign({ id: p.id }, src[h]);
+      let k = HORIZONS.indexOf(h);
+      while (k > 0 && !src[HORIZONS[k]]) k--;          // sem projeção até lá: repete a última que tem
+      return Object.assign({ id: p.id }, src[HORIZONS[k]]);
     });
   }
 
   /* players: data.jogadores do JSON; which: 'proj' (com ajustes) ou 'proj_modelo' (antes do ajuste, quando houver).
-   * Devolve o ranking: [{id, nome, time, idade, rank, var_t1, var_t2, var_t3, residual, valor_dynasty, pct_teto, contrib}] */
+   * Devolve o ranking: [{id, nome, time, idade, rank, var_t1 a var_t6, valor_dynasty, pct_teto, contrib}] */
   function rank(players, cfg, which) {
     const lg = league(cfg);
     const hw = hweights(lg);
@@ -159,23 +162,21 @@
       seasons[h] = vals;
     }
     const out = players.map((p, i) => {
-      const inexp = Math.min(Math.max(1 - (p.min_carreira || 0) / lg.uncertaintyFullMin, 0), 1);
+      const [lo, hi] = lg.uncertaintyAges;
+      const young = p.idade == null ? 0 : Math.min(Math.max((hi - p.idade) / (hi - lo), 0), 1);
       const o = { id: p.id, nome: p.nome, time: p.time, idade: p.idade, tags: p.tags || [], contrib: {} };
       let dyn = 0, basis = 0;
       HORIZONS.forEach((h, k) => {
-        const f = 1 - lg.uncertainty[k] * inexp;
+        const f = 1 - lg.uncertainty[k] * young;
         let v = seasons[h][i].var, e = seasons[h][i].elenco;
         if (v > 0) v *= f;
         if (e > 0) e *= f;
         o['var_' + h] = v;
         o['_elenco_' + h] = e;
       });
-      const ageT3 = p.idade == null ? NaN : p.idade + 2;
-      const young = Number.isFinite(ageT3) ? Math.min(Math.max((lg.residualAge - ageT3) / 4, 0), 1) : 0;
-      o.residual = lg.residualWeight * Math.max(o.var_t3, 0) * young;
       HORIZONS.forEach((h, k) => { dyn += hw[k] * o['var_' + h]; basis += hw[k] * o['_elenco_' + h]; });
-      o.valor_dynasty = dyn + o.residual;
-      o._basis = basis + o.residual;
+      o.valor_dynasty = dyn;
+      o._basis = basis;
       for (const c of lg.categories) o.contrib[c] = w(lg, c) * seasons.t1[i]['z_' + c];
       o.pool_t1 = seasons.t1[i].inPool;
       return o;
@@ -208,5 +209,5 @@
     return out;
   }
 
-  root.OBValue = { ALL_CATS, STRATEGIES, DEFAULTS, league, seasonValue, rank, rankSeason, capShares, soften };
+  root.OBValue = { ALL_CATS, HORIZONS, STRATEGIES, DEFAULTS, league, seasonValue, rank, rankSeason, capShares, soften };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -2,6 +2,7 @@
 (function () {
   'use strict';
   const V = window.OBValue;
+  const HORIZONS = V.HORIZONS || ['t1', 't2', 't3'];   // tolera um value.js antigo no cache do navegador
   const CFG_KEY = 'ob.liga.v1';
   const SAL_KEY = 'ob.salarios.v1';
   const VIEW_KEY = 'ob.vista.v1';
@@ -66,8 +67,8 @@
     const starters = Math.min(int(c.starters, 1, 20, d.starters), roster);
     const strategy = V.STRATEGIES[c.strategy] ? c.strategy : d.strategy;
     let hw = null;
-    if (Array.isArray(c.horizonWeights) && c.horizonWeights.length === 3) {
-      const xs = c.horizonWeights.map(Number);
+    if (Array.isArray(c.horizonWeights) && [3, HORIZONS.length].includes(c.horizonWeights.length)) {
+      const xs = HORIZONS.map((_, i) => Number(c.horizonWeights[i] || 0));   // configuração antiga tinha 3 pesos
       if (xs.every((x) => Number.isFinite(x) && x >= 0) && xs.some((x) => x > 0)) {
         const s = xs.reduce((a, b) => a + b, 0);
         hw = xs.map((x) => x / s);
@@ -198,6 +199,9 @@
   // ---------- ranking ----------
   let tableHost = null, summaryHost = null, countHost = null;
 
+  // "2026-27" para a temporada atual (i = 0), "2027-28" para a próxima...
+  const seasonName = (i) => { const y = parseInt(state.data.temporada, 10) + i; return `${y}-${String(y + 1).slice(-2)}`; };
+
   // aviso logo abaixo do título de todas as telas; se as estatísticas forem mais novas que as projeções, mostra as duas datas
   function dateNote() {
     const dStats = state.season && state.season.data_corte, dProj = state.data.data_corte;
@@ -306,11 +310,11 @@
     adv.append(h('div', { class: 'field' }, h('span', { class: 'lbl' }, 'Peso por categoria'), wgrid,
       h('p', { class: 'hint' }, '0 = punt (a categoria não conta). 1 = padrão.')));
     const hw = c.horizonWeights || V.STRATEGIES[c.strategy];
-    const hwInputs = [0, 1, 2].map((i) => h('input', { type: 'number', min: 0, max: 1, step: 0.05, value: Math.round(hw[i] * 100) / 100 }));
+    const hwInputs = HORIZONS.map((_, i) => h('input', { type: 'number', min: 0, max: 1, step: 0.05, value: Math.round(hw[i] * 100) / 100 }));
     const applyHw = () => setCfg({ horizonWeights: hwInputs.map((x) => x.value) });
     hwInputs.forEach((x) => x.addEventListener('change', applyHw));
     if (dyn) adv.append(h('div', { class: 'field' }, h('span', { class: 'lbl' }, 'Peso de cada temporada'),
-      h('div', { class: 'row3' }, h('label', {}, 'Esta', hwInputs[0]), h('label', {}, 'Próxima', hwInputs[1]), h('label', {}, 'Seguinte', hwInputs[2])),
+      h('div', { class: 'row3' }, hwInputs.map((x, i) => h('label', {}, seasonName(i), x))),
       h('p', { class: 'hint' }, 'Os pesos são normalizados para somar 1. Escolher uma estratégia acima volta ao padrão dela.')));
     det.append(adv);
     det.append(h('div', { class: 'field actions' },
@@ -604,7 +608,7 @@
         h('th', { class: 'nosort' }, 'FT%'), h('th', { class: 'nosort' }, '% dos jogos'))),
       h('tbody', {}, h('tr', {}, pcols.map((k) => h('td', {}, fmt(t1[k], ['STL', 'BLK', 'FG3M', 'TOV'].includes(k) ? 2 : 1))),
         h('td', {}, pct(t1.FGA ? t1.FGM / t1.FGA : null)), h('td', {}, pct(t1.FTA ? t1.FTM / t1.FTA : null)), h('td', {}, pct(t1.JOGOS, 0)))))));
-    app.append(h('p', { class: 'hint' }, 'O valor dynasty também considera as próximas duas temporadas e a disponibilidade dos últimos anos.'));
+    app.append(h('p', { class: 'hint' }, 'O valor dynasty também considera as próximas cinco temporadas e a disponibilidade dos últimos anos.'));
 
     // onde ajuda: percentil entre os jogadores de elenco da liga
     app.append(h('h2', {}, 'Onde ele ajuda o seu time'));
@@ -719,9 +723,9 @@
             'FG% e FT% contam pelo impacto, que pesa mais para quem arremessa mais. Valores muito extremos numa categoria só contam parcialmente, para não superestimar especialistas.'),
           h('li', {}, 'Os jogos que o jogador deve perder são preenchidos por um reserva. Para o valor dynasty, a disponibilidade é a média de vários anos, para uma lesão recente pesar pouco.'),
           h('li', {}, 'O valor é quanto ele rende acima do último titular da liga (times × titulares). Em ligas profundas, essa linha é mais baixa e jogadores medianos valem mais.'),
-          h('li', {}, 'O valor dynasty soma esta temporada e as duas próximas, com pesos que dependem da estratégia do seu time. Quem tem pouco tempo de NBA recebe um pequeno desconto de incerteza nas temporadas futuras.')),
-        h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Estratégia'), h('th', {}, 'Esta temporada'), h('th', {}, 'Próxima'), h('th', {}, 'Seguinte'))),
-          h('tbody', {}, Object.entries(V.STRATEGIES).map(([k, w]) => h('tr', {}, h('td', {}, STRAT_LABEL[k]), w.map((x) => h('td', {}, pct(x, 0)))))))),
+          h('li', {}, 'O valor dynasty soma esta temporada e as cinco próximas, com pesos que dependem da estratégia do seu time. Os jovens (até 25 anos) recebem um desconto de incerteza que cresce a cada temporada: no histórico, o modelo exagera o futuro distante deles.')),
+        h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Temporada'), Object.keys(V.STRATEGIES).map((k) => h('th', {}, STRAT_LABEL[k])))),
+          h('tbody', {}, HORIZONS.map((_, i) => h('tr', {}, h('td', {}, seasonName(i)), Object.values(V.STRATEGIES).map((w) => h('td', {}, pct(w[i], 0)))))))),
       ...S('4. % justo do cap',
         P('O % justo do cap diz quanto do cap (teto salarial) de um time faz sentido gastar no jogador. O cap de todos os times somados é repartido entre os jogadores que estariam nos elencos, na proporção do valor de cada um, com um pequeno prêmio para as estrelas ' +
           '(um jogador que concentra o valor de vários num só lugar do elenco vale mais). Ninguém passa de 50% do cap de um time. ' +

@@ -65,7 +65,7 @@ def test_rank_season_matches_dynasty_with_only_this_season(ctx):
     """Com o peso todo em t1, o ranking dynasty e o de uma temporada só são a mesma conta."""
     data = json.loads((ROOT / "site/data/current.json").read_text(encoding="utf-8"))["jogadores"]
     ctx.eval(f"globalThis.P = {json.dumps(data)}")
-    a = call(ctx, "OBValue.rank(P, {horizonWeights:[1,0,0], residualWeight:0}).map(r => [r.id, r.valor_dynasty])")
+    a = call(ctx, "OBValue.rank(P, {horizonWeights:[1,0,0]}).map(r => [r.id, r.valor_dynasty])")
     b = call(ctx, "OBValue.rankSeason(P.map(p => Object.assign({id:p.id}, p.proj.t1)), {}).map(r => [r.id, r.valor])")
     assert [x[0] for x in a] == [x[0] for x in b]
     assert [x[1] for x in a] == pytest.approx([x[1] for x in b])

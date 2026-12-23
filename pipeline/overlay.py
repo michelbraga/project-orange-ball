@@ -25,7 +25,7 @@ Prospectos (`tipo: prospecto`) não têm projeção do modelo: o efeito informa 
         t1: {MIN: 28, JOGOS: 70, PTS: 15, REB: 4, AST: 3, STL: 1, BLK: 0.4, FG3M: 1.5, TOV: 2,
              FGA: 13, FG_PCT: 0.44, FTA: 3, FT_PCT: 0.78}
         t2: {...}
-        t3: {...}
+        t3: {...}                   # até t6; as que faltarem repetem a última informada
       idade: 19
 
 Ajustes de um mesmo jogador são aplicados na ordem do arquivo.
@@ -48,7 +48,7 @@ OVERLAYS = ROOT / "overlays" / "ajustes.yaml"
 
 TIPOS = {"troca", "papel", "lesao", "uso", "prospecto", "outro"}
 CONFIANCA = {"baixa", "media", "alta"}
-HORIZONS = ("t1", "t2", "t3")
+HORIZONS = ("t1", "t2", "t3", "t4", "t5", "t6")
 MULT_KEYS = set(RATE_CATS) | {"FG_PCT", "FT_PCT"}
 PROSPECT_KEYS = {"MIN", "JOGOS", "PTS", "REB", "AST", "STL", "BLK", "FG3M", "TOV", "FGA", "FG_PCT", "FTA", "FT_PCT"}
 SEASON_GAMES = 82
@@ -119,7 +119,7 @@ def validate(items: list[dict], known_ids: set, today: dt.date) -> Checked:
             problems.append(f"{where}: expira_em ({exp}) deve ser depois de data ({data})")
         temporadas = a.get("temporadas", ["t1"])
         if not isinstance(temporadas, list) or not temporadas or any(t not in HORIZONS for t in temporadas):
-            problems.append(f"{where}: temporadas deve ser uma lista com t1, t2 e/ou t3")
+            problems.append(f"{where}: temporadas deve ser uma lista com temporadas de t1 a t6")
         tags = a.get("tags", [])
         if not isinstance(tags, list) or any(not isinstance(t, str) for t in tags):
             problems.append(f"{where}: tags deve ser uma lista de palavras, como [buy_low, novo_titular]")
@@ -130,11 +130,11 @@ def validate(items: list[dict], known_ids: set, today: dt.date) -> Checked:
         if tipo == "prospecto":
             proj = ef.get("projecao")
             if not isinstance(proj, dict) or not proj:
-                problems.append(f"{where}: prospecto precisa de efeito.projecao com t1, t2 e/ou t3")
+                problems.append(f"{where}: prospecto precisa de efeito.projecao com temporadas de t1 a t6")
             else:
                 for t, vals in proj.items():
                     if t not in HORIZONS:
-                        problems.append(f"{where}: projecao.{t} não é t1, t2 ou t3")
+                        problems.append(f"{where}: projecao.{t} não é uma temporada de t1 a t6")
                         continue
                     missing = PROSPECT_KEYS - set(vals or {})
                     if missing:

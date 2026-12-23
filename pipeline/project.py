@@ -32,6 +32,9 @@ K_RATE = {"PTS": 300, "REB": 300, "AST": 300, "STL": 800, "BLK": 600, "FG3M": 50
           "FGM": 300, "FGA": 200, "FTM": 400, "FTA": 300}
 
 
+N_HORIZONS = 6   # t1 (restante da temporada) a t6; t4 a t6 só entram no valor dynasty
+
+
 @dataclass(frozen=True)
 class Params:
     w_cur: float = 4.0                     # peso da temporada corrente (parcial) nas taxas (backtest)
@@ -230,8 +233,8 @@ def project(history: pd.DataFrame, season_start: int, p: Params, curves: pd.Data
     gdyn = dynasty_gfrac(h, lag, p, means).reindex(g.index)
     rows = []
     prev_mpg, prev_gf, prev_dyn = gl["mpg"], gl["gfrac"], gdyn
-    for t in (1, 2, 3):
-        b = g if t == 1 else gl      # t2 e t3 partem do ponto de partida "de longo prazo"
+    for t in range(1, N_HORIZONS + 1):
+        b = g if t == 1 else gl      # t2 em diante partem do ponto de partida "de longo prazo"
         out = g[["nome", "time_atual", "idade", "min_cur", "min_hist", "novato", "min_carreira"]].copy()
         out["horizonte"] = f"t{t}"
         out["idade_h"] = g["idade"] + (t - 1)

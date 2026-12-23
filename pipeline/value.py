@@ -1,6 +1,6 @@
 """Valoração dynasty (Etapa 3, seção 6). A mesma lógica será reimplementada em JS no site (Etapa 5).
 
-Entrada: projeções por jogo de cada jogador em t1, t2 e t3 (pipeline.project), mais a configuração da liga.
+Entrada: projeções por jogo de cada jogador de t1 a t6 (pipeline.project), mais a configuração da liga.
 
 Por temporada (horizonte):
   1. Pool = times × elenco jogadores, escolhido de forma iterativa (o pool depende do valor e vice-versa).
@@ -16,9 +16,9 @@ Por temporada (horizonte):
 
 Categorias: qualquer subconjunto das 9 (PTS, REB, AST, STL, BLK, 3PM, TOV, FG%, FT%), com peso por categoria.
 
-Valor dynasty = soma ponderada do VAR em t1, t2 e t3 pelos pesos da estratégia, mais um termo pequeno
-de valor residual para jovens (o que ainda devem render depois de t3). Incerteza: o VAR positivo de t2 e t3
-de quem tem pouca experiência na NBA é descontado (até 8% e 15%), e o desconto some aos 5.000 minutos de carreira.
+Valor dynasty = soma ponderada do VAR de t1 a t6 pelos pesos da estratégia. Desconto de incerteza: o backtest mostra
+que o modelo exagera o futuro distante dos jovens, então o VAR positivo deles perde de 10% (t2) a 50% (t6). O desconto
+é inteiro até os 20 anos e some aos 26. Quem não tem projeção até t6 repete a última que tem.
 
 % do teto justo: o teto da liga (times × 100%) é repartido entre os jogadores de elenco, na proporção do valor
 dynasty acima do 361º jogador (o melhor fora dos elencos) elevado a `star_power` (1,2): uma estrela concentra
@@ -46,10 +46,11 @@ LABELS = {"FG3M": "3PM", "FG_PCT": "FG%", "FT_PCT": "FT%"}
 PERCENT = {"FG_PCT": ("FGM", "FGA"), "FT_PCT": ("FTM", "FTA")}
 NEGATIVE = {"TOV"}
 STRATEGIES = {
-    "titulo": (0.70, 0.20, 0.10),
-    "equilibrado": (0.45, 0.30, 0.25),
-    "reconstrucao": (0.20, 0.35, 0.45),
+    "titulo": (0.70, 0.20, 0.10, 0.0, 0.0, 0.0),
+    "equilibrado": (0.27, 0.22, 0.17, 0.14, 0.11, 0.09),     # cada temporada vale ~80% da anterior
+    "reconstrucao": (0.10, 0.15, 0.20, 0.20, 0.20, 0.15),
 }
+HORIZONS = ("t1", "t2", "t3", "t4", "t5", "t6")
 
 
 @dataclass(frozen=True)
@@ -61,23 +62,22 @@ class League:
     starters: int = 6
     strategy: str = "equilibrado"
     horizon_weights: tuple | None = None             # sobrepõe a estratégia (modo avançado)
-    residual_weight: float = 0.04                    # valor residual: fração do VAR de t3 para jovens
-    residual_age: float = 26.0                       # idade em t3 a partir da qual o residual some
     min_salary_pct: float = 0.0                      # salário mínimo, em % do teto de um time
     cap_basis: str = "elenco"                        # % do teto: valor acima do 361º ("elenco") ou do 145º ("titulares")
     max_salary_pct: float = 50.0                     # nenhum jogador vale mais que isso do teto de um time
     z_knee: float = 2.0                              # a partir daqui, cada z-score extra vale menos...
     z_slope: float = 0.4                             # ...só esta fração (amortece especialistas de cauda longa)
     dynasty_availability: bool = True                # usar a disponibilidade de vários anos (gfrac_dyn)
-    uncertainty: tuple = (0.0, 0.08, 0.15)           # desconto máximo do VAR positivo em t1, t2, t3...
-    uncertainty_full_min: float = 5000.0             # ...que some ao chegar a este total de minutos na NBA
+    uncertainty: tuple = (0.0, 0.1, 0.2, 0.3, 0.4, 0.5)   # desconto máximo do VAR positivo dos jovens, de t1 a t6...
+    uncertainty_ages: tuple = (20.0, 26.0)           # ...inteiro até a primeira idade (hoje) e zero a partir da segunda
     star_power: float = 1.2                          # % do teto ∝ valor^star_power: estrelas valem mais que o linear
 
     def w(self, c: str) -> float:
         return float(self.weights.get(c, 1.0))
 
     def hweights(self) -> tuple:
-        return self.horizon_weights or STRATEGIES[self.strategy]
+        w = tuple(self.horizon_weights or STRATEGIES[self.strategy])
+        return w + (0.0,) * (len(HORIZONS) - len(w))     # pesos antigos tinham só 3 temporadas
 
 
 def soften(z: pd.DataFrame, knee: float, slope: float) -> pd.DataFrame:
@@ -156,40 +156,39 @@ def season_value(df: pd.DataFrame, lg: League, iterations: int = 10) -> pd.DataF
     return out
 
 
+def horizon_rows(proj: pd.DataFrame, t: str) -> pd.DataFrame:
+    """Uma linha por jogador na temporada t; quem não tem projeção até lá repete a última que tem."""
+    d = proj[proj.horizonte <= t].sort_values("horizonte", kind="stable")
+    return d.drop_duplicates("player_id", keep="last").set_index("player_id")
+
+
 def dynasty(proj: pd.DataFrame, lg: League) -> pd.DataFrame:
     """proj: saída de pipeline.project (uma linha por jogador e horizonte)."""
     hw = lg.hweights()
-    seasons = {}
-    for t in ("t1", "t2", "t3"):
-        d = proj[proj.horizonte == t].set_index("player_id")
-        seasons[t] = season_value(d, lg)
     t1 = proj[proj.horizonte == "t1"].set_index("player_id")
-    t3 = proj[proj.horizonte == "t3"].set_index("player_id")
+    seasons = {t: season_value(horizon_rows(proj, t).reindex(t1.index), lg) for t in HORIZONS}
     out = t1[["nome", "time_atual", "idade"]].copy()
-    for t in ("t1", "t2", "t3"):
+    for t in HORIZONS:
         out[f"var_{t}"] = seasons[t]["var"]
         out[f"elenco_{t}"] = seasons[t]["acima_elenco"]
-    # incerteza: projeção longa de quem jogou pouco na NBA é menos confiável; só reduz VAR positivo
-    inexp = (1 - t1["min_carreira"] / lg.uncertainty_full_min).clip(0, 1) if "min_carreira" in t1 else 0.0
-    out["incerteza_t3"] = lg.uncertainty[2] * inexp
-    for u, t in zip(lg.uncertainty, ("t1", "t2", "t3")):
-        f = 1 - u * inexp
+    # incerteza: o modelo exagera o futuro distante dos jovens; só reduz VAR positivo
+    lo, hi = lg.uncertainty_ages
+    young = ((hi - t1["idade"].astype(float)) / (hi - lo)).clip(0, 1).fillna(0)
+    for u, t in zip(lg.uncertainty, HORIZONS):
         for col in (f"var_{t}", f"elenco_{t}"):
-            out[col] = np.where(out[col] > 0, out[col] * f, out[col])
-    young = ((lg.residual_age - t3["idade_h"].astype(float)) / 4).clip(0, 1).fillna(0)
-    out["residual"] = lg.residual_weight * out["var_t3"].clip(lower=0) * young
-    out["valor_dynasty"] = sum(w * out[f"var_{t}"] for w, t in zip(hw, ("t1", "t2", "t3"))) + out["residual"]
+            out[col] = np.where(out[col] > 0, out[col] * (1 - u * young), out[col])
+    out["valor_dynasty"] = sum(w * out[f"var_{t}"] for w, t in zip(hw, HORIZONS))
     for c in lg.categories:
         out[f"contrib_{c}"] = lg.w(c) * seasons["t1"][f"z_{c}"]
     if lg.cap_basis == "elenco":
         # o teto de cada time paga os 15 do elenco, não só os titulares: reparte pelo valor acima do 361º.
         # A ordem é a mesma do valor dynasty (as duas medidas diferem por uma constante em cada temporada).
-        basis = sum(w * out[f"elenco_{t}"] for w, t in zip(hw, ("t1", "t2", "t3"))) + out["residual"]
+        basis = sum(w * out[f"elenco_{t}"] for w, t in zip(hw, HORIZONS))
     else:
         basis = out["valor_dynasty"]
     pos = basis.clip(lower=0) ** lg.star_power
     out["pct_teto"] = np.where(pos > 0, cap_shares(pos, lg.teams * 100, lg.max_salary_pct), lg.min_salary_pct)
-    out = out.drop(columns=[f"elenco_{t}" for t in ("t1", "t2", "t3")])
+    out = out.drop(columns=[f"elenco_{t}" for t in HORIZONS])
     # empates (reservas no piso) desempatam pelo id em texto, igual ao site/value.js
     # (a chave é arredondada a 9 casas para que ruído de ponto flutuante não troque a ordem entre as linguagens)
     out = out.assign(_v=out["valor_dynasty"].round(9), _k=out.index.astype(str))

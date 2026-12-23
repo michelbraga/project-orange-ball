@@ -28,7 +28,7 @@ import pandas as pd
 
 from pipeline import overlay
 from pipeline.trend import current_trends
-from pipeline.value import League, dynasty, universe
+from pipeline.value import HORIZONS, League, dynasty, universe
 
 ROOT = Path(__file__).resolve().parents[1]
 PROCESSED = ROOT / "data" / "processed"
@@ -89,7 +89,7 @@ def to_json(adjusted: pd.DataFrame, model: pd.DataFrame, valid: list[dict], asof
             "prospecto": bool(t1.get("prospecto", False)),
             "min_carreira": round(float(t1.get("min_carreira", 0) or 0)),
             "tags": sorted({t for i in adj_ids for t in valid[i].get("tags", [])}),
-            "proj": {h: _horizon(g.loc[h]) for h in ("t1", "t2", "t3") if h in g.index},
+            "proj": {h: _horizon(g.loc[h]) for h in HORIZONS if h in g.index},
             "historico": hist.get(str(pid), []),
         }
         if str(pid) in trends:
@@ -99,7 +99,7 @@ def to_json(adjusted: pd.DataFrame, model: pd.DataFrame, valid: list[dict], asof
                              for k, v in valid[i].items() if k not in ("efeito", "player_id")}
                             | {"efeito": valid[i]["efeito"]} for i in adj_ids]
             if not p["prospecto"]:
-                p["proj_modelo"] = {h: _horizon(model_idx.loc[(pid, h)]) for h in ("t1", "t2", "t3")
+                p["proj_modelo"] = {h: _horizon(model_idx.loc[(pid, h)]) for h in HORIZONS
                                     if (pid, h) in model_idx.index}
         players.append(p)
     return {
