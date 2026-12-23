@@ -563,6 +563,6 @@ O app foi publicado no Google (informado pelo autor), então qualquer conta Goog
 
 ## 27. Aviso da data dos dados (2026-12-23)
 
-- Uma linha no topo de todas as telas do site diz até que dia vão os dados da NBA. A data vem dos próprios arquivos (`data_corte`), sem edição manual, e por isso saiu do rodapé.
+- Uma linha logo abaixo do título de todas as telas do site diz até que dia vão os dados da NBA. A data vem dos próprios arquivos (`data_corte`), sem edição manual, e por isso saiu do rodapé.
 - Se as estatísticas forem atualizadas (`make stats`) sem rodar o modelo, o aviso mostra as duas datas: a das estatísticas e a das projeções.
 - A política de privacidade não tem o aviso, porque não usa dados da NBA.

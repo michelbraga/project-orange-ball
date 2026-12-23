@@ -198,15 +198,22 @@
   // ---------- ranking ----------
   let tableHost = null, summaryHost = null, countHost = null;
 
+  // aviso logo abaixo do título de todas as telas; se as estatísticas forem mais novas que as projeções, mostra as duas datas
+  function dateNote() {
+    const dStats = state.season && state.season.data_corte, dProj = state.data.data_corte;
+    return h('p', { class: 'datanote' }, !dStats || dStats === dProj ? `Conteúdo com dados da NBA atualizados até ${dataBR(dProj)}.`
+      : `Conteúdo com dados da NBA: estatísticas até ${dataBR(dStats)} e projeções até ${dataBR(dProj)}.`);
+  }
+
   function renderRanking(app) {
     const T = TABS[state.tab];
     if (state.tab === 'temporada' && !state.season) {
-      app.append(h('h1', {}, T.title()), h('p', { class: 'error' }, 'Não foi possível carregar as estatísticas da temporada. Tente recarregar a página.'));
+      app.append(h('h1', {}, T.title()), dateNote(), h('p', { class: 'error' }, 'Não foi possível carregar as estatísticas da temporada. Tente recarregar a página.'));
       return;
     }
     app.append(
       h('div', { class: 'headline' },
-        h('h1', {}, T.title()),
+        h('div', {}, h('h1', {}, T.title()), dateNote()),
         h('div', { class: 'tools' },
           h('input', { type: 'search', placeholder: 'Buscar jogador ou time', 'aria-label': 'Buscar jogador ou time',
             value: state.view.q || '', oninput: (e) => { state.view.q = e.target.value; renderTable(); } }),
@@ -550,7 +557,7 @@
       const s = state.sById[id];
       document.title = `${s.nome} · Orange Ball`;
       app.append(h('a', { class: 'back', href: back.path }, '← Ranking'), h('div', { class: 'player-head' }, h('div', {}, h('h1', {}, s.nome),
-        h('p', { class: 'muted' }, [s.time, s.idade != null ? `${s.idade} anos` : null].filter(Boolean).join(' · ')))),
+        h('p', { class: 'muted' }, [s.time, s.idade != null ? `${s.idade} anos` : null].filter(Boolean).join(' · ')), dateNote())),
         h('p', {}, 'Este jogador estreou depois da última atualização das projeções. A análise completa entra na próxima.'),
         h('h2', {}, 'Na temporada'), windowTable(s));
       return;
@@ -563,7 +570,7 @@
     app.append(h('a', { class: 'back', href: back.path }, '← Ranking'));
     app.append(h('div', { class: 'player-head' },
       h('div', {}, h('h1', {}, p.nome), h('p', { class: 'muted' }, [p.time || 'Sem time', p.idade != null ? `${p.idade} anos` : null,
-        p.prospecto ? 'prospecto' : null].filter(Boolean).join(' · ')),
+        p.prospecto ? 'prospecto' : null].filter(Boolean).join(' · ')), dateNote(),
         (p.tags || []).length ? h('p', {}, p.tags.map((t) => h('span', { class: 'tag' }, t.replace(/_/g, ' ')))) : null)));
 
     const kpi = (k, v) => h('div', { class: 'kpi' }, h('div', { class: 'k' }, k), h('div', { class: 'v' }, v));
@@ -694,7 +701,7 @@
     const S = (t, ...kids) => [h('h2', {}, t), ...kids];
     const P = (...k) => h('p', {}, ...k);
     app.append(h('div', { class: 'prose' },
-      h('h1', {}, 'Como funciona'),
+      h('h1', {}, 'Como funciona'), dateNote(),
       P(`Projeções atualizadas com dados até ${dataBR(d.data_corte)} (temporada ${d.temporada}). O modelo roda uma vez por mês, com revisão humana antes de publicar.`),
       ...S('1. Projeção estatística',
         P('Para cada jogador, o modelo projeta separadamente a produção por 36 minutos em cada categoria, os minutos por jogo e a fração de jogos que ele deve disputar. ' +
@@ -770,7 +777,7 @@
       state.season = await res.json();
       for (const p of state.season.jogadores) state.sById[p.id] = p;
     } catch (e) { state.season = null; }
-    window.OBLeague.init({ h, fmt, pct, V, state, gc, gcEvent, norm, dataBR, statText, zColor, int, WINDOWS, CAT_LABEL, CAT_NAME, route, leagueChanged });
+    window.OBLeague.init({ h, fmt, pct, V, state, gc, gcEvent, norm, dataBR, statText, zColor, int, WINDOWS, CAT_LABEL, CAT_NAME, route, leagueChanged, dateNote });
     await window.OBAccount.init();
     window.OBLeague.renderAccountLink();
     if (window.OBAccount.user) {             // espera as ligas por até 3 s; se demorar, abre com a configuração local e troca depois
@@ -783,12 +790,6 @@
       await Promise.race([got, new Promise((r) => setTimeout(r, 3000))]);
       shown = true;
     }
-    // aviso no topo de todas as telas; se as estatísticas forem mais novas que as projeções, mostra as duas datas
-    const dStats = state.season && state.season.data_corte, dProj = state.data.data_corte;
-    const note = document.getElementById('data-date');
-    note.textContent = !dStats || dStats === dProj ? `Conteúdo com dados da NBA atualizados até ${dataBR(dProj)}.`
-      : `Conteúdo com dados da NBA: estatísticas até ${dataBR(dStats)} e projeções até ${dataBR(dProj)}.`;
-    note.hidden = false;
     window.addEventListener('hashchange', route);
     route();
   }

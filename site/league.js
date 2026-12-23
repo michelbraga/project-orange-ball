@@ -8,6 +8,7 @@
   const init = (kit) => { K = kit; h = kit.h; };
 
   // ---------- dados ----------
+  const dateNote = () => (K.dateNote ? K.dateNote() : '');   // tolera um app.js antigo no cache do navegador
   function clean(l) {               // o que vem do banco é validado: valor estranho nunca quebra a tela
     const c = l.config && typeof l.config === 'object' ? l.config : {}, D = K.V.DEFAULTS;
     const cats = Array.isArray(c.categories) ? K.V.ALL_CATS.filter((x) => c.categories.includes(x)) : [];
@@ -109,7 +110,7 @@
       : A.mode === 'off' ? '' : btn('Entrar', () => A.login(), 'primary small'));
   }
   function renderTeaser(app) {
-    app.append(h('div', { class: 'prose' }, h('h1', {}, 'Crie a sua liga'), A.error ? h('p', { class: 'error' }, A.error) : null,
+    app.append(h('div', { class: 'prose' }, h('h1', {}, 'Crie a sua liga'), dateNote(), A.error ? h('p', { class: 'error' }, A.error) : null,
       h('p', {}, 'Com o seu time cadastrado, o Orange Ball mostra o quanto ele é forte na sua liga:'),
       h('ul', {}, FEATURES.map((f) => h('li', {}, f))),
       h('p', {}, loginBtn()),
@@ -119,7 +120,7 @@
   function renderAccount(app) {
     document.title = 'Minha conta · Orange Ball';
     const msg = message();
-    app.append(h('div', { class: 'prose' }, h('h1', {}, 'Minha conta'),
+    app.append(h('div', { class: 'prose' }, h('h1', {}, 'Minha conta'), dateNote(),
       h('p', {}, [A.user.nome, A.user.email].filter(Boolean).join(' · ')),
       h('p', {}, btn('Sair', async () => { await A.logout(); location.hash = '#/'; location.reload(); })),
       h('h2', {}, 'Apagar a conta'),
@@ -178,7 +179,7 @@
       l === defaultLeague() ? h('span', { class: 'small isdefault' }, '★ Padrão dos rankings')
         : h('span', {}, btn('Usar como padrão dos rankings', async () => { try { await setDefault(l); K.leagueChanged(l.id, true); say(msg, `${l.nome} agora é a liga padrão dos rankings.`); show(); } catch (e) { say(msg, e.message, true); } }, 'small'))))),
       h('p', {}, btn('Nova liga', create, 'primary')));
-    app.append(h('h1', {}, 'Minhas ligas'), msg, host);
+    app.append(h('h1', {}, 'Minhas ligas'), dateNote(), msg, host);
     if (leagues.length) show(); else create();
   }
 
@@ -453,7 +454,7 @@
     if (!l) { app.append(h('p', { class: 'error' }, 'Liga não encontrada. '), h('a', { href: '#/liga' }, 'Minhas ligas')); return; }
     const p = PAGES[page] ? page : 'time';
     document.title = `${PAGES[p][0]} · ${l.nome} · Orange Ball`;
-    app.append(h('a', { class: 'back', href: '#/liga' }, '← Minhas ligas'), h('h1', {}, l.nome),
+    app.append(h('a', { class: 'back', href: '#/liga' }, '← Minhas ligas'), h('h1', {}, l.nome), dateNote(),
       h('p', { class: 'muted small' }, `${l.config.starters} titulares · ${l.config.roster} no elenco · ${l.config.teams} times · ${catsText(l.config)}`),
       h('nav', { class: 'tabs', 'aria-label': 'Páginas da liga' }, Object.entries(PAGES).map(([k, [t]]) => h('a', { href: `#/liga/${l.id}/${k}`, class: k === p ? 'on' : '', 'aria-current': k === p ? 'page' : null }, t))));
     PAGES[p][1](app, l);
