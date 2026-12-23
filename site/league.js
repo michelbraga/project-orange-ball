@@ -20,9 +20,10 @@
     // adversários salvos desta liga; null = o banco ainda não tem a coluna, e a tela não oferece salvar
     const adversarios = Array.isArray(l.adversarios) ? l.adversarios.filter((x) => x && typeof x.id === 'string' && x.nome)
       .map((x) => ({ id: x.id, nome: String(x.nome).slice(0, 40), jogadores: ids(x.jogadores, 20) })).slice(0, MAX_OPP) : null;
+    const monitorados = ids(l.monitorados, MAX_WATCH).filter((i) => !elenco.includes(i));
     return { id: l.id, nome: String(l.nome || 'Minha liga'), config, elenco,
-      titulares: ids(l.titulares, config.starters).filter((i) => elenco.includes(i)), adversario: ids(l.adversario, config.starters), adversarios,
-      monitorados: ids(l.monitorados, MAX_WATCH).filter((i) => !elenco.includes(i)), padrao_em: Date.parse(l.padrao_em) || 0 };
+      titulares: ids(l.titulares, config.starters).filter((i) => elenco.includes(i) || monitorados.includes(i)), adversario: ids(l.adversario, config.starters), adversarios,
+      monitorados, padrao_em: Date.parse(l.padrao_em) || 0 };
   }
   async function load() {
     if (leagues && owner === A.user.id) return;
@@ -230,9 +231,11 @@
     const d = draftOf(l);
     return { titulares: d, time: l.elenco.filter((i) => !d.includes(i)), monitorados: l.monitorados.filter((i) => !d.includes(i)) };
   }
-  // grava elenco e monitorados mantendo tudo coerente: ninguém nas duas listas, e titular salvo é sempre do time
+  // titular que ainda não é do time, só monitorado
+  const guestTag = (l, id) => (l.elenco.includes(id) ? null : h('span', { class: 'tag' }, 'monitorado'));
+  // grava elenco e monitorados mantendo tudo coerente: ninguém nas duas listas, e titular salvo é sempre do time ou monitorado
   function saveTeam(l, elenco, monitorados, msg, ok) {
-    return save(l, { elenco, monitorados: monitorados.filter((i) => !elenco.includes(i)), titulares: l.titulares.filter((i) => elenco.includes(i)) }, msg, ok);
+    return save(l, { elenco, monitorados: monitorados.filter((i) => !elenco.includes(i)), titulares: l.titulares.filter((i) => elenco.includes(i) || monitorados.includes(i)) }, msg, ok);
   }
   // leva o jogador para uma área. over = jogador em cima do qual ele foi solto
   async function move(l, id, zone, over, msg, draw) {
@@ -340,9 +343,9 @@
       }), h('div', { class: 'bar pbar scale', 'aria-hidden': 'true' }, h('span', {}), h('div', { class: 'zones' }, at(h('span', {}, 'fraco'), WEAK / 2), at(h('span', {}, 'média'), .5), at(h('span', {}, 'forte'), (1 + STRONG) / 2)), h('span', {}))));
     }
     if (s) left.append(fillNote(d) || '');
-    if (guests.length) left.append(h('p', { class: 'small sim' }, h('b', {}, 'Simulação '), `com ${guests.map((i) => info(i).nome).join(', ')}, que você só monitora. Para salvar, leve para o seu time ou tire dos titulares.`));
+    if (guests.length) left.append(h('p', { class: 'small sim' }, h('b', {}, 'Monitorados entre os titulares: '), `${guests.map((i) => info(i).nome).join(', ')}.`));
     const saveBtn = btn('Salvar como time titular', async () => { const ids = d.slice(); if (await save(l, { titulares: ids }, msg, 'Time titular salvo.')) draw(); }, 'primary');
-    saveBtn.disabled = !changed || d.length !== n || guests.length > 0;
+    saveBtn.disabled = !changed || d.length !== n;
     if (changed) left.append(h('div', { class: 'formactions' }, saveBtn, l.titulares.length ? btn('Voltar ao salvo', () => { delete drafts[l.id]; say(msg, ''); draw(); }) : null));
     return box;
   }
@@ -378,7 +381,7 @@
       const z = contrib(l.config), th = (t, cl) => h('th', { class: 'nosort ' + (cl || ''), scope: 'col' }, t);
       const rows = ids.map((id) => {
         const p = seasonOf(id), s = p[period], out = zone === 'titulares' && !played(id), v = out ? ZERO : s;
-        return h('tr', { 'data-id': id, class: out ? 'out' : '' }, h('td', { class: 'l name sticky2' }, grip(), starterBox(id, zone), playerLink(id), zone === 'titulares' && !l.elenco.includes(id) ? h('span', { class: 'tag' }, 'monitorado') : null, absent(id) || (out ? h('span', { class: 'absent' }, 'sem jogos no período') : null)),
+        return h('tr', { 'data-id': id, class: out ? 'out' : '' }, h('td', { class: 'l name sticky2' }, grip(), starterBox(id, zone), playerLink(id), zone === 'titulares' ? guestTag(l, id) : null, absent(id) || (out ? h('span', { class: 'absent' }, 'sem jogos no período') : null)),
           h('td', { class: 'l' }, info(id).time || '—'),
           period === 'jogo' ? h('td', { class: 'l small nowrap' }, s ? `${K.dataBR(p.ultimo.data).slice(0, 5)} ${p.ultimo.partida.slice(4)}` : '—') : h('td', {}, s ? s.J : 0),
           h('td', {}, K.statText(v, 'MIN')),
@@ -410,7 +413,7 @@
           l.elenco.length ? 'Todo o elenco está nos titulares.' : 'Busque os jogadores pelo nome para montar o seu time.',
           full ? h('span', { class: 'muted small' }, 'Elenco completo.') : picker('Adicionar jogador ao time', () => l.elenco, (id) => put([...l.elenco, id], l.monitorados, `${info(id).nome} entrou no time.`))),
         area('monitorados', 'Monitorados', l.monitorados.length ? String(l.monitorados.length) : '', q.monitorados,
-          l.monitorados.length ? 'Todos os monitorados estão em teste nos titulares.' : 'Acompanhe aqui possíveis alvos de troca e teste cada um nos titulares.',
+          l.monitorados.length ? 'Todos os monitorados estão nos titulares.' : 'Acompanhe aqui possíveis alvos de troca e teste cada um nos titulares.',
           l.monitorados.length >= MAX_WATCH ? h('span', { class: 'muted small' }, `Limite de ${MAX_WATCH} jogadores.`)
             : picker('Monitorar jogador', () => [...l.elenco, ...l.monitorados], (id) => put(l.elenco, [...l.monitorados, id], `${info(id).nome} está sendo monitorado.`))),
         h('p', { class: 'hint' }, `Médias reais por jogo, com jogos até ${cut}. Último mês = 30 dias; última semana = 7 dias. `,
@@ -424,13 +427,13 @@
 
   // ---------- 2. confronto ----------
   // jogadores de um time com as médias do período e o total na última linha
-  function lineupGrid(l, ids, title) {
+  function lineupGrid(l, ids, title, own) {
     const cats = l.config.categories, z = contrib(l.config), th = (t, cl) => h('th', { class: 'nosort ' + (cl || ''), scope: 'col' }, t), all = sumOf(ids, 1);
     return h('section', {}, h('h2', {}, title), h('div', { class: 'tablewrap roster' }, h('table', { 'aria-label': title },
       h('thead', {}, h('tr', {}, th('Jogador', 'l sticky2'), th('Time', 'l'), period === 'jogo' ? th('Partida', 'l gamecol') : th('J'), th('MIN'), cats.map((c) => th(K.CAT_LABEL[c])))),
       h('tbody', {}, ids.map((id) => {
         const p = seasonOf(id), s = p[period], v = s || ZERO;
-        return h('tr', { class: played(id) ? '' : 'out' }, h('td', { class: 'l name sticky2' }, playerLink(id), absent(id) || (played(id) ? null : h('span', { class: 'absent' }, 'sem jogos no período'))),
+        return h('tr', { class: played(id) ? '' : 'out' }, h('td', { class: 'l name sticky2' }, playerLink(id), own ? guestTag(l, id) : null, absent(id) || (played(id) ? null : h('span', { class: 'absent' }, 'sem jogos no período'))),
           h('td', { class: 'l' }, info(id).time || '—'),
           period === 'jogo' ? h('td', { class: 'l small nowrap' }, s ? `${K.dataBR(p.ultimo.data).slice(0, 5)} ${p.ultimo.partida.slice(4)}` : '—') : h('td', {}, s ? s.J : 0),
           h('td', {}, K.statText(v, 'MIN')),
@@ -483,7 +486,7 @@
     }
     function draw() {
       const opp = l.adversario, ready = opp.length === n && lines(opp).length === n;
-      const mine = h('div', { class: 'panel' }, h('h3', {}, 'Seu time titular'), h('ul', { class: 'names' }, l.titulares.map((i) => h('li', { class: played(i) ? '' : 'out' }, playerLink(i), absent(i)))),
+      const mine = h('div', { class: 'panel' }, h('h3', {}, 'Seu time titular'), h('ul', { class: 'names' }, l.titulares.map((i) => h('li', { class: played(i) ? '' : 'out' }, playerLink(i), guestTag(l, i), absent(i)))),
         h('a', { class: 'small', href: `#/liga/${l.id}/time` }, 'Mudar titulares'));
       const theirs = h('div', { class: 'panel' }, h('h3', {}, `${(current() || {}).nome || 'Adversário'} (${opp.length} de ${n})`), savedBar(),
         h('ul', { class: 'names' }, opp.map((i) => h('li', { class: played(i) ? '' : 'out' }, playerLink(i), absent(i), ' ', h('button', { type: 'button', class: 'x', 'aria-label': `Tirar ${info(i).nome}`, onclick: () => put(opp.filter((j) => j !== i)) }, '×')))),
@@ -504,7 +507,7 @@
             h('td', {}, h('b', {}, P(x.win))), h('td', { class: 'muted' }, P(x.tie)), h('td', { class: 'splitcell' }, split(x))); })))),
         h('p', { class: 'hint' }, `Totais esperados dos titulares em uma rodada (um jogo por jogador), pelos números ${PERIOD_TEXT[period]}. Em turnovers, vence quem comete menos. `,
           'Quem não jogou no período conta como zero.'),
-        lineupGrid(l, l.titulares, 'Seu time titular'), lineupGrid(l, opp, (current() || {}).nome || 'Adversário'),
+        lineupGrid(l, l.titulares, 'Seu time titular', true), lineupGrid(l, opp, (current() || {}).nome || 'Adversário'),
         h('p', { class: 'hint' }, `Por jogador, os números ${PERIOD_TEXT[period]}; na última linha, a soma do time. Verde e vermelho comparam com os jogadores de elenco da sua liga no mesmo período.`));
     }
     draw(); app.append(host);

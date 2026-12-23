@@ -548,7 +548,7 @@ O app foi publicado no Google (informado pelo autor), então qualquer conta Goog
 
 - **Meu time** tem três áreas com estatísticas e média: Titulares, Meu time (quem não é titular) e Monitorados (possíveis alvos de troca, até 30, coluna `monitorados` da tabela `ligas`). No topo, o gráfico de força por categoria, com as faixas fraco/média/forte (limites de 43% e 57% de chance contra o titular médio).
 - **Escalação em teste:** arrastar para Titulares só muda um rascunho. Só o botão "Salvar como time titular" grava.
-- **Monitorado como titular é só simulação:** a nota é calculada, mas não dá para salvar enquanto ele não for levado para o time. Soltar um monitorado em Meu time o traz para o elenco e isso grava na hora.
+- **Monitorado pode ser titular e o time pode ser salvo assim** (pedido do autor; antes era só simulação). Ele continua em Monitorados, não ocupa vaga no elenco e aparece com a etiqueta "monitorado" em Meu time e no Confronto. Se for removido dos monitorados, sai também dos titulares. Soltar um monitorado em Meu time o traz para o elenco e isso grava na hora.
 - Com os titulares completos, é preciso soltar em cima de quem sai.
 - Usa eventos de ponteiro, sem biblioteca: no mouse a linha toda arrasta; no toque, só a alça ⠿. A caixa ao lado do nome faz o mesmo sem arrastar (seção 29).
 - O `schema.sql` pode ser rodado de novo inteiro para criar a coluna nova sem perder dados.
@@ -641,3 +641,12 @@ Substitui os pesos da seção 6.3, o valor residual e o desconto por minutos de 
 - **Nota do time e Confronto** já seguiam essa regra: um jogo no período conta, nenhum jogo vale zero.
 - **O dynasty não mudou:** segue com a disponibilidade de vários anos.
 - **Lesão sem prazo ("3G+"):** a ESPN preenche uma data mesmo quando o texto dela diz que não há prazo (caso do Edwards: 28/12 na data, "without a firm timetable" no texto, e a imprensa falando em meados ou fim de janeiro). Nesses casos (`sem_prazo` em `lesoes.json`), o site trata a data como mínimo.
+
+## 36. Datas de retorno próprias (2026-12-23)
+
+- **`overlays/lesoes.yaml`** guarda datas tiradas do noticiário, que valem no lugar das da ESPN. Cada uma traz a previsão, a fonte com link e um vencimento. O site mostra a previsão e o link na página do jogador.
+- **Motivo:** CBS repete a data da ESPN; Yahoo e Sleeper não dão data. Não usar sites concorrentes como fonte (decisão do autor).
+- **A ESPN volta a valer** se a data própria vencer, se ela tirar o jogador da lista, passá-lo para dúvida ou der uma data mais distante.
+- **Só entra quem tem previsão melhor que a da ESPN.** Dos 13 jogadores sem prazo em 23/12, só Edwards e Karim López tinham. Os outros ficam com "3G+".
+- **Não se atualiza sozinha.** O log da execução diária lista cada data e diz se foi usada ou ignorada. Se o arquivo tiver erro, a lista de lesões fica na última versão boa.
+- Um push que mexa no arquivo já publica.

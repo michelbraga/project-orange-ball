@@ -107,7 +107,9 @@
     if (p.retorno < today) return null;
     const open = !!p.sem_prazo && !over && p.status === 'fora', day = dataBR(p.retorno).slice(0, 5);
     // sem prazo definido, a data da ESPN é só o mínimo: "3G+"
-    return { games, open, tag: games ? `${games}G${open ? '+' : ''}` : '', part: p.lesao, out: p.status === 'fora',
+    // data tirada do noticiário (overlays/lesoes.yaml), no lugar da estimativa da ESPN
+    const news = p.imprensa || null;
+    return { games, open, news, tag: games ? `${games}G${open ? '+' : ''}` : '', part: p.lesao, out: p.status === 'fora',
       miss: games ? `deve perder ${open ? 'pelo menos' : 'cerca de'} ${games} ${games > 1 ? 'jogos' : 'jogo'}` : '',
       back: over ? 'fora da temporada' : open ? `sem prazo definido, não antes de ~${day}` : p.retorno === today ? 'pode voltar hoje' : `volta ~${day}` };
   }
@@ -121,7 +123,7 @@
   function injuryBadge(id) {
     const x = injury(id);
     if (!x) return null;
-    const t = `${x.out ? 'Fora' : 'Dúvida'}${x.part ? ': ' + x.part : ''} · ${x.back}${x.miss ? ' · ' + x.miss : ''} (estimativa da ESPN)`;
+    const t = `${x.out ? 'Fora' : 'Dúvida'}${x.part ? ': ' + x.part : ''} · ${x.back}${x.miss ? ' · ' + x.miss : ''} (${x.news ? `imprensa: ${x.news.previsao}` : 'estimativa da ESPN'})`;
     return h('span', { class: 'gout inj' + (x.out ? '' : ' doubt'), title: t, 'aria-label': t, role: 'img' }, x.tag || (x.out ? 'Fora' : 'Dúvida'));
   }
   // versão completa, para a página do jogador
@@ -129,7 +131,8 @@
     const x = injury(id);
     return x && h('p', { class: 'injury' }, gamesTag(x), h('b', {}, x.out ? 'Fora' : 'Dúvida'), `${x.part ? ': ' + x.part : ''} · ${x.back}`,
       x.miss ? ' · ' + x.miss : '', '. ',
-      h('span', { class: 'muted small' }, 'Estimativa da ', h('a', { href: 'https://www.espn.com/nba/injuries', rel: 'noopener' }, 'ESPN'), `, atualizada em ${dataBR(state.injuries.atualizado)}.`));
+      x.news ? h('span', { class: 'muted small' }, `Previsão da imprensa: ${x.news.previsao}. Fonte: `, h('a', { href: x.news.link, rel: 'noopener' }, x.news.fonte), `, ${dataBR(x.news.data)}.`)
+        : h('span', { class: 'muted small' }, 'Estimativa da ', h('a', { href: 'https://www.espn.com/nba/injuries', rel: 'noopener' }, 'ESPN'), `, atualizada em ${dataBR(state.injuries.atualizado)}.`));
   }
   function useLeague(id) {
     const l = window.OBLeague.saved().find((x) => x.id === id), own = cleanCfg(store.get(CFG_KEY, {}));
@@ -858,7 +861,7 @@
           'tocos e roubos variam muito, pontos e rebotes de um time variam menos. Testamos em 3.000 confrontos montados com jogos passados, e quando a conta dizia 65% o time vencia perto de 65% das vezes. O teste usou médias de 20 jogos ou mais: períodos curtos são menos confiáveis. ' +
           'Lesões de última hora não entram na conta.')),
       ...S('Lesões',
-        P('Os rankings, a página do jogador, Meu time e o Confronto mostram quem está fora ou é dúvida, com a data de retorno estimada pela ESPN, atualizada uma vez por dia. ' +
+        P('Os rankings, a página do jogador, Meu time e o Confronto mostram quem está fora ou é dúvida, com a data de retorno estimada pela ESPN, atualizada uma vez por dia. Quando o noticiário traz uma previsão melhor, ela vale no lugar, com o link na página do jogador. ' +
           '"16G" quer dizer que ele deve perder cerca de 16 jogos do time a partir de hoje; "16G+", que não há prazo definido e serão pelo menos 16. É só uma informação: não muda a nota, as projeções nem os rankings.')),
       ...S('O que fica salvo',
         P('Sem login, a configuração do ranking e os salários que você informar ficam só neste navegador.'),

@@ -5,7 +5,7 @@ name: Publicar site
 on:
   push:
     branches: [main]
-    paths: ["site/**", ".github/workflows/pages.yml"]
+    paths: ["site/**", "overlays/lesoes.yaml", ".github/workflows/pages.yml"]
   schedule:
     - cron: "0 12 * * *"       # 9h em Brasília, depois dos últimos jogos da noite
   workflow_dispatch:
@@ -30,7 +30,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -q pandas==3.1.1 pyarrow==26.0.1
+      - run: pip install -q pandas==3.1.1 pyarrow==26.0.1 pyyaml==6.0.4
       - name: Atualizar estatísticas e lesões
         # se a ESPN falhar, o próprio comando mantém a última versão boa e avisa; o site é publicado do mesmo jeito
         run: python -m pipeline.daily

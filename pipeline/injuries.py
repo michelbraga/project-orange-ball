@@ -1,7 +1,8 @@
 """Lesões com estimativa de retorno, da ESPN, para o site (CLAUDE.md, seção 32).
 
 Gera `site/data/lesoes.json`. É só informação: não entra no modelo, na nota nem nas projeções.
-Roda todo dia no GitHub (.github/workflows/pages.yml), por isso usa só a biblioteca padrão do Python.
+As datas de `overlays/lesoes.yaml`, tiradas do noticiário, valem no lugar das da ESPN (seção 36).
+Roda todo dia no GitHub (.github/workflows/pages.yml).
 O endereço da ESPN é público, mas não oficial: se mudar ou falhar, o comando termina com erro e não grava nada.
 
 Uso: python -m pipeline.injuries
@@ -18,9 +19,12 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "site" / "data"
 OUT = DATA / "lesoes.json"
+OWN = ROOT / "overlays" / "lesoes.yaml"
 API = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba"
 ET = ZoneInfo("America/New_York")        # o "dia do jogo" da NBA é o da costa leste
 STATUS = {"Out": "fora", "Day-To-Day": "duvida"}
@@ -75,7 +79,43 @@ def build(injuries: dict, schedules: dict[str, dict], names: dict[str, set[str]]
             "jogadores": players, "agenda": agenda}, missing
 
 
+def read_own(text: str) -> list[dict]:
+    """Lê e valida a lista própria de datas; um problema por linha na mensagem de erro."""
+    items, bad, seen = yaml.safe_load(text) or [], [], set()
+    if not isinstance(items, list):
+        raise ValueError("overlays/lesoes.yaml: o arquivo precisa ser uma lista")
+    for n, x in enumerate(items, 1):
+        x = x if isinstance(x, dict) else {}
+        who = f"item {n} ({x.get('nome', 'sem nome')})"
+        bad += [f"{who}: falta {k}" for k in ("player_id", "nome", "previsao", "fonte", "link") if not x.get(k)]
+        bad += [f"{who}: {k} precisa ser uma data AAAA-MM-DD" for k in ("retorno", "publicado", "expira_em") if type(x.get(k)) is not dt.date]
+        if not str(x.get("link", "")).startswith("https://"):
+            bad.append(f"{who}: link precisa começar com https://")
+        if x.get("player_id") in seen:
+            bad.append(f"{who}: jogador repetido")
+        seen.add(x.get("player_id"))
+    if bad:
+        raise ValueError("overlays/lesoes.yaml:\n" + "\n".join(bad))
+    return items
+
+
+def apply_own(data: dict, items: list[dict], today: dt.date) -> list[str]:
+    """Troca a data da ESPN pela da lista própria. Vencida, ou com notícia mais nova na ESPN, vale a ESPN."""
+    log = []
+    for x in items:
+        p, back = data["jogadores"].get(str(x["player_id"])), x["retorno"].isoformat()
+        why = ("venceu" if today > x["expira_em"] or x["retorno"] < today else
+               "a ESPN não lista mais como fora" if not p or p["status"] != "fora" else
+               "a ESPN dá data mais distante" if p["retorno"] > back else "")
+        if not why:
+            p.pop("sem_prazo", None)
+            p.update(retorno=back, imprensa={"previsao": x["previsao"], "fonte": x["fonte"], "link": x["link"], "data": x["publicado"].isoformat()})
+        log.append(f"{x['nome']}: {'ignorada, ' + why if why else 'volta ' + back + ', vale até ' + x['expira_em'].isoformat()}")
+    return log
+
+
 def main() -> None:
+    own = read_own(OWN.read_text(encoding="utf-8"))
     names: dict[str, set[str]] = {}
     for f in ("current.json", "temporada.json"):
         for p in json.loads((DATA / f).read_text(encoding="utf-8"))["jogadores"]:
@@ -86,7 +126,10 @@ def main() -> None:
     ids = [t["id"] for t in inj["injuries"]]
     with ThreadPoolExecutor(4) as ex:
         schedules = dict(zip(ids, ex.map(lambda t: get(f"teams/{t}/schedule?seasontype=2"), ids)))
-    data, missing = build(inj, schedules, names, dt.datetime.now(dt.timezone.utc))
+    now = dt.datetime.now(dt.timezone.utc)
+    data, missing = build(inj, schedules, names, now)
+    for line in apply_own(data, own, now.astimezone(ET).date()):
+        print("data própria |", line)
     OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"{len(data['jogadores'])} jogadores lesionados; {len(missing)} fora da nossa base: {', '.join(missing) or 'nenhum'}")
 

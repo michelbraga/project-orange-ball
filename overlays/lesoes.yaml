@@ -1,0 +1,25 @@
+# Datas de retorno próprias (seção 36 do CLAUDE.md). Valem no lugar da ESPN enquanto não vencerem.
+# Só entra quem tem previsão melhor no noticiário, sempre com o link. Não usar sites concorrentes como fonte.
+#
+# retorno:   dia usado para contar os jogos fora
+# previsao:  o que a notícia diz, como aparece no site
+# expira_em: depois desse dia volta a valer a ESPN
+#
+# A ESPN também volta a valer se ela tirar o jogador da lista, passá-lo para dúvida ou der uma data mais distante.
+- player_id: 1630162
+  nome: "Anthony Edwards"
+  retorno: 2027-01-20
+  previsao: "meados a fim de janeiro"
+  fonte: "Hoops Rumors, citando Jon Krawczynski (The Athletic)"
+  link: https://www.hoopsrumors.com/2026/12/wolves-anthony-edwards-aiming-to-return-in-3-4-weeks.html
+  publicado: 2026-12-23
+  expira_em: 2027-01-10
+
+- player_id: 1643510
+  nome: "Karim López"
+  retorno: 2027-01-20
+  previsao: "4 a 6 semanas a partir de meados de dezembro"
+  fonte: "VAVEL, citando Eduardo Villalpando"
+  link: https://www.vavel.com/en-us/nba/2026/12/13/1283721-report-mexican-rookie-karim-lopez-sidelined-4-6-weeks.html
+  publicado: 2026-12-13
+  expira_em: 2027-01-10
