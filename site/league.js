@@ -206,7 +206,7 @@
       if (!line(id)) { say(msg, `${name} não tem dados nesta temporada.`, true); return; }
       if (d.length < n) drafts[l.id] = [...d, id];
       else if (over && d.includes(over)) drafts[l.id] = d.map((i) => (i === over ? id : i));
-      else { say(msg, 'Os titulares estão completos. Solte em cima do jogador que sai ou mande um deles para o banco.', true); return; }
+      else { say(msg, 'Os titulares estão completos. Desmarque um deles antes ou arraste e solte em cima do jogador que sai.', true); return; }
       say(msg, '');
     } else if (zone === 'time' && !mine) {
       if (l.elenco.length >= l.config.roster) { say(msg, `Elenco completo. Remova alguém antes de trazer ${name}.`, true); return; }
@@ -218,7 +218,7 @@
   }
 
   /* Arrastar e soltar com eventos de ponteiro: funciona no mouse (a linha toda) e no toque (pela alça ⠿, para não
-   * atrapalhar a rolagem). Linhas têm data-id e áreas têm data-zone. Cada linha também tem um botão ↑/↓, para o teclado. */
+   * atrapalhar a rolagem). Linhas têm data-id e áreas têm data-zone. A caixa ao lado do nome faz o mesmo sem arrastar. */
   function dragging(host, onDrop) {
     let d = null;
     host.addEventListener('dragstart', (e) => e.preventDefault());
@@ -269,12 +269,9 @@
     });
   }
   const grip = () => h('span', { class: 'grip', title: 'Arraste para mudar de área', 'aria-hidden': 'true' }, '⠿');
-  const arrow = (up, id, l, msg, draw) => h('button', { type: 'button', class: 'btn small', title: up ? 'Colocar nos titulares' : 'Tirar dos titulares',
-    'aria-label': `${up ? 'Colocar nos titulares' : 'Tirar dos titulares'}: ${info(id).nome}`,
-    onclick: () => move(l, id, up ? 'titulares' : l.elenco.includes(id) ? 'time' : 'monitorados', null, msg, draw) }, up ? '↑' : '↓');
 
   // ---------- força do time (topo de Meu time) ----------
-  const LEVELS = [[80, 'Dominante'], [65, 'Muito forte'], [55, 'Acima da média'], [45, 'Na média'], [35, 'Abaixo da média'], [20, 'Fraco'], [-1, 'Muito fraco']];
+  const LEVELS = [[90, 'Dominante'], [75, 'Muito forte'], [60, 'Acima da média'], [40, 'Na média'], [25, 'Abaixo da média'], [10, 'Fraco'], [-1, 'Muito fraco']];
   const level = (s) => LEVELS.find(([lo]) => s >= lo)[1];
   const WEAK = .43, STRONG = .57;
   const strength = (p) => (p >= .68 ? ['Muito forte', 'good'] : p >= STRONG ? ['Forte', 'good'] : p > WEAK ? ['Na média', 'avg'] : p > .32 ? ['Fraco', 'bad'] : ['Muito fraco', 'bad']);
@@ -288,10 +285,11 @@
     const changed = d.length !== l.titulares.length || d.some((i) => !l.titulares.includes(i));
     const box = h('div', { class: 'panel result' }), left = h('div', {});
     box.append(left);
-    if (!s) left.append(h('p', {}, h('b', {}, `${d.length} de ${n} titulares`)), h('p', { class: 'muted' }, `Arraste mais ${n - d.length} para os titulares para ver a força do time.`));
+    if (!s) left.append(h('p', {}, h('b', {}, `${d.length} de ${n} titulares`)), h('p', { class: 'muted' }, `Marque mais ${n - d.length} como titular para ver a força do time.`));
     else {
       const v = Math.round(s.score);
-      left.append(h('div', { class: 'score' }, h('span', { class: 'num' }, String(v)), h('span', {}, h('b', {}, level(v)), h('span', { class: 'muted small' }, 'de 100 · 50 = titular médio da sua liga'))));
+      left.append(h('div', { class: 'score' }, h('span', { class: 'num' }, String(v)), h('span', {}, h('b', {}, level(v)), h('span', { class: 'muted small' }, 'de 100 · 50 = titular médio da sua liga'))),
+        h('p', { class: 'muted small' }, `Chance de vencer uma melhor de 5 contra o time médio. Em uma rodada: vence ${K.pct(s.result.win, 0)}, empata ${K.pct(s.result.tie, 0)}.`));
       if (changed && saved) { const x = v - Math.round(saved.score); left.append(h('p', { class: 'small ' + (x >= 0 ? 'cheap' : 'pricey') }, `${x > 0 ? '+' : ''}${x} em relação ao time titular salvo (${Math.round(saved.score)}).`)); }
       const order = cats.map((c) => [c, s.result.cats[c]]).sort((a, b) => half(b[1]) - half(a[1]));
       const names = (f) => order.filter(([, r]) => f(half(r))).map(([c]) => K.CAT_NAME[c].toLowerCase());
@@ -315,7 +313,7 @@
   // ---------- 1. meu time ----------
   function renderRoster(app, l) {
     const cats = l.config.categories, msg = message(), host = h('div', {});
-    let win = 'temporada', swapping = null;
+    let win = 'temporada', swapping = null, sumBy = 'total';
     const cut = K.state.season ? K.dataBR(K.state.season.data_corte) : '—';
     const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Período das estatísticas' });
     const drawSeg = () => seg.replaceChildren(...K.WINDOWS.map(([k, label]) => h('button', { type: 'button', class: win === k ? 'on' : '', 'aria-pressed': String(win === k),
@@ -331,29 +329,41 @@
       return colors[win];
     }
     const seasonOf = (id) => K.state.sById[id] || {};
-    function actions(id, zone) {
-      const mine = l.elenco.includes(id), up = zone !== 'titulares';
-      return h('td', { class: 'acts' }, arrow(up, id, l, msg, draw), mine
+    function actions(id) {
+      const mine = l.elenco.includes(id);
+      return h('td', { class: 'acts' }, mine
         ? [btn('Trocar', () => { swapping = id; draw(); host.querySelector('.swap input').focus(); }, 'small'),
           btn('Remover', () => put(l.elenco.filter((i) => i !== id), l.monitorados, `${info(id).nome} saiu do time.`), 'small')]
         : [btn('Levar para o time', () => move(l, id, 'time', null, msg, draw), 'small'),
           btn('Remover', () => put(l.elenco, l.monitorados.filter((i) => i !== id), `${info(id).nome} saiu dos monitorados.`), 'small')]);
     }
+    // caixa ao lado do nome: marcada = titular. Faz o mesmo que arrastar entre as áreas
+    function starterBox(id, zone) {
+      const on = zone === 'titulares', label = `${on ? 'Tirar dos titulares' : 'Colocar nos titulares'}: ${info(id).nome}`;
+      return h('input', { type: 'checkbox', class: 'starter', checked: on, title: on ? 'Tirar dos titulares' : 'Colocar nos titulares', 'aria-label': label,
+        onchange: async (e) => {
+          await move(l, id, on ? (l.elenco.includes(id) ? 'time' : 'monitorados') : 'titulares', null, msg, draw);
+          if (e.target.isConnected) e.target.checked = on;            // recusado (titulares completos): volta como estava
+          else { const x = host.querySelector(`[data-id="${CSS.escape(id)}"] .starter`); if (x) x.focus({ preventScroll: true }); }
+        } });
+    }
+    const sumToggle = () => h('div', { class: 'seg', role: 'group', 'aria-label': 'Última linha da tabela de titulares' },
+      [['total', 'Total'], ['media', 'Média']].map(([k, t]) => h('button', { type: 'button', class: sumBy === k ? 'on' : '', 'aria-pressed': String(sumBy === k), onclick: () => { sumBy = k; draw(); } }, t)));
     function table(ids, zone, label) {
       const z = contrib(), th = (t, cl) => h('th', { class: 'nosort ' + (cl || ''), scope: 'col' }, t);
       const rows = ids.map((id) => {
         const p = seasonOf(id), s = p[win];
-        return h('tr', { 'data-id': id }, h('td', { class: 'l name sticky2' }, grip(), playerLink(id), zone === 'titulares' && !l.elenco.includes(id) ? h('span', { class: 'tag' }, 'monitorado') : null, absent(id)),
+        return h('tr', { 'data-id': id }, h('td', { class: 'l name sticky2' }, grip(), starterBox(id, zone), playerLink(id), zone === 'titulares' && !l.elenco.includes(id) ? h('span', { class: 'tag' }, 'monitorado') : null, absent(id)),
           h('td', { class: 'l' }, info(id).time || '—'),
           win === 'jogo' ? h('td', { class: 'l small nowrap' }, s ? `${K.dataBR(p.ultimo.data).slice(0, 5)} ${p.ultimo.partida.slice(4)}` : '—') : h('td', {}, s ? s.J : 0),
           h('td', {}, K.statText(s, 'MIN')),
-          cats.map((c) => { const t = h('span', { class: 'z' }, K.statText(s, c)); if (s && z[id]) t.style.background = K.zColor(z[id][c]); return h('td', {}, t); }), actions(id, zone));
+          cats.map((c) => { const t = h('span', { class: 'z' }, K.statText(s, c)); if (s && z[id]) t.style.background = K.zColor(z[id][c]); return h('td', {}, t); }), actions(id));
       });
       const played = ids.map((id) => seasonOf(id)[win]).filter(Boolean);
-      if (played.length > 1) {
-        const avg = {};
-        for (const k of ['MIN', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'FG3M', 'TOV', 'FGM', 'FGA', 'FTM', 'FTA']) avg[k] = played.reduce((t, s) => t + s[k], 0) / played.length;
-        rows.push(h('tr', { class: 'strong' }, h('td', { class: 'l sticky2' }, 'Média'), h('td', {}), h('td', {}), h('td', {}, K.statText(avg, 'MIN')), cats.map((c) => h('td', {}, K.statText(avg, c))), h('td', {})));
+      if (zone === 'titulares' && played.length) {
+        const avg = {}, by = sumBy === 'total' ? 1 : played.length;
+        for (const k of ['MIN', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'FG3M', 'TOV', 'FGM', 'FGA', 'FTM', 'FTA']) avg[k] = played.reduce((t, s) => t + s[k], 0) / by;
+        rows.push(h('tr', { class: 'strong' }, h('td', { class: 'l sticky2' }, sumBy === 'total' ? 'Total' : 'Média', played.length < ids.length ? h('span', { class: 'muted small' }, ` (${played.length} de ${ids.length} jogaram)`) : null), h('td', {}), h('td', {}), h('td', {}, K.statText(avg, 'MIN')), cats.map((c) => h('td', {}, K.statText(avg, c))), h('td', {})));
       }
       return h('div', { class: 'tablewrap roster' }, h('table', { 'aria-label': label },
         h('thead', {}, h('tr', {}, th('Jogador', 'l sticky2'), th('Time', 'l'), win === 'jogo' ? th('Partida', 'l gamecol') : th('J'), th('MIN'), cats.map((c) => th(K.CAT_LABEL[c])), th('', 'actscol'))),
@@ -370,8 +380,8 @@
           picker('Buscar o jogador que chega', () => l.elenco, (id) => put(l.elenco.map((i) => (i === swapping ? id : i)), l.monitorados, `${info(id).nome} entrou no time.`)),
           btn('Cancelar', () => { swapping = null; draw(); })) : '',
         strengthPanel(l, msg, draw),
-        h('div', { class: 'tools' }, seg, h('span', { class: 'muted small' }, 'Arraste os jogadores entre as áreas para testar titulares.')),
-        area('titulares', 'Titulares', `${q.titulares.length} de ${n}`, q.titulares, 'Arraste jogadores do seu time ou monitorados para cá.'),
+        h('div', { class: 'tools' }, seg, h('span', { class: 'muted small' }, 'Marque a caixa ao lado do nome ou arraste entre as áreas para testar titulares.')),
+        area('titulares', 'Titulares', `${q.titulares.length} de ${n}`, q.titulares, 'Marque a caixa ao lado do nome de um jogador ou arraste-o para cá.', q.titulares.length ? sumToggle() : null),
         area('time', 'Meu time', `${l.elenco.length} de ${l.config.roster} no elenco`, q.time,
           l.elenco.length ? 'Todo o elenco está nos titulares.' : 'Busque os jogadores pelo nome para montar o seu time.',
           full ? h('span', { class: 'muted small' }, 'Elenco completo.') : picker('Adicionar jogador ao time', () => l.elenco, (id) => put([...l.elenco, id], l.monitorados, `${info(id).nome} entrou no time.`))),

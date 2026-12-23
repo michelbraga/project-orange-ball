@@ -56,6 +56,17 @@ def test_score_extremes(ctx):
     assert s[0] > 95 and 45 < s[1] < 55 and s[2] < 5
 
 
+def test_score_is_a_best_of_five(ctx):
+    assert call(ctx, "[0, .5, 1].map(OBMatchup.bestOf5)") == pytest.approx([0, .5, 1])
+    p = .7
+    brute = sum(p**3 * (1 - p)**k * m for k, m in ((0, 1), (1, 3), (2, 6)))     # vence em 3, 4 ou 5 rodadas
+    assert call(ctx, f"OBMatchup.bestOf5({p})") == pytest.approx(brute)
+    good = json.dumps([{**BASE, "PTS": 18}] * 6)
+    r = call(ctx, f"OBMatchup.score({good},{json.dumps([BASE] * 6)},OBValue.ALL_CATS)")
+    one = r["result"]["win"] + r["result"]["tie"] / 2
+    assert r["score"] / 100 > one > .5
+
+
 def test_team_without_free_throws_does_not_break(ctx):
     r = compare(ctx, {**BASE, "FTM": 0, "FTA": 0}, BASE)
     assert all(c["win"] == c["win"] and c["win"] is not None for c in r["cats"].values())

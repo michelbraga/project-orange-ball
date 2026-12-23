@@ -743,7 +743,7 @@
         P('Ranking da temporada: o que cada jogador já fez, com as médias reais e os jogos que perdeu. Projeção: o que esperar até o fim desta temporada. ' +
           'Dynasty: esta temporada e as duas próximas. As três usam a mesma conta de valor e a mesma configuração de liga.')),
       ...S('Força do time e confrontos',
-        P('Com login, você monta o seu time e o time titular recebe uma nota de 0 a 100: a chance de vencer uma rodada contra o time titular médio da sua liga, com empate valendo meio. ' +
+        P('Com login, você monta o seu time e o time titular recebe uma nota de 0 a 100: a chance de vencer uma melhor de 5 rodadas contra o time titular médio da sua liga, com empate valendo meio. ' +
           '50 é um time médio. Vence a rodada quem leva mais categorias.'),
         P('Cada jogador entra com a média projetada para o restante da temporada e disputa um jogo. A sorte de cada noite vem de três temporadas de jogos reais: ' +
           'tocos e roubos variam muito, pontos e rebotes de um time variam menos. Testamos em 3.000 confrontos montados com jogos passados, e quando a conta dizia 65% o time vencia perto de 65% das vezes. ' +

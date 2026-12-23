@@ -527,7 +527,7 @@ Substitui o "sem login" e o "sem contas de usuário" das seções 1 e 10. As lis
 - O número de times não foi pedido pelo autor; entrou porque define o time médio, que é a régua da nota.
 - Em localhost sem `config.js` preenchido, o login entra em **modo de teste** (dados no navegador). No site publicado sem `config.js`, aparece "em breve".
 
-**Nota de 0 a 100** (`site/matchup.js`): chance de vencer uma rodada contra o titular médio da liga (média dos times × titulares melhores), com empate valendo meio. Na liga padrão, os 6 melhores jogadores dão 93, times de um draft equilibrado ficam entre 40 e 57 e o fundo da liga dá 0.
+**Nota de 0 a 100** (`site/matchup.js`; a escala mudou para melhor de 5, ver seção 29): chance de vencer uma rodada contra o titular médio da liga (média dos times × titulares melhores), com empate valendo meio. Na liga padrão, os 6 melhores jogadores dão 93, times de um draft equilibrado ficam entre 40 e 57 e o fundo da liga dá 0.
 - Usa a projeção do restante da temporada e um jogo por titular. Supõe que todos jogam; quem está há mais de 14 dias parado ganha um aviso.
 - Variância por jogo ≈ proporcional à média, com correlação entre categorias, medidas em 2023-26.
 - **Calibração** (`python -m pipeline.matchup_check`, 3.000 confrontos com jogos de 2024-26): previsto 65% → real 65%; 75% → 76%; 85% → 81%. As constantes usam as mesmas temporadas do teste, mas só descrevem a variação por jogo, não o resultado dos confrontos.
@@ -550,7 +550,7 @@ O app foi publicado no Google (informado pelo autor), então qualquer conta Goog
 - **Escalação em teste:** arrastar para Titulares só muda um rascunho. Só o botão "Salvar como time titular" grava.
 - **Monitorado como titular é só simulação:** a nota é calculada, mas não dá para salvar enquanto ele não for levado para o time. Soltar um monitorado em Meu time o traz para o elenco e isso grava na hora.
 - Com os titulares completos, é preciso soltar em cima de quem sai.
-- Usa eventos de ponteiro, sem biblioteca: no mouse a linha toda arrasta; no toque, só a alça ⠿. Os botões ↑/↓ fazem o mesmo pelo teclado.
+- Usa eventos de ponteiro, sem biblioteca: no mouse a linha toda arrasta; no toque, só a alça ⠿. A caixa ao lado do nome faz o mesmo sem arrastar (seção 29).
 - O `schema.sql` pode ser rodado de novo inteiro para criar a coluna nova sem perder dados.
 
 ## 26. Liga salva como configuração dos rankings (2026-12-23)
@@ -582,3 +582,11 @@ Substitui os pesos da seção 6.3, o valor residual e o desconto por minutos de 
 - Sem o desconto, o valor de quem tem até 22 anos sairia 1,00 acima do real.
 - **Testado e descartado:** tirar a temporada em andamento da disponibilidade dynasty. Não melhora a previsão, e quem perde muitos jogos num ano segue perdendo mais nos seguintes.
 - A previsão individual de t4 a t6 é fraca, principalmente para jovens.
+
+## 29. Nota em melhor de 5 e ajustes em Meu time (2026-12-23)
+
+- **A nota do time titular é a chance de vencer uma melhor de 5 rodadas** contra o titular médio da liga, com empate valendo meio: `p³ × (10 − 15p + 6p²)`, com p = chance em uma rodada e rodadas independentes. 50 continua sendo o equilíbrio. Logo abaixo aparece a chance em uma rodada. O Confronto continua mostrando uma rodada só.
+  - **Motivo:** um time muito forte do autor (Wembanyama, Luka, LaVine, Jabari Smith, Alexander-Walker e Lendeborg) tirava 79 e parecia pouco. A régua estava certa: em 12 ligas simuladas de 24 times (7 categorias), o time médio tirou 46 e o melhor de 288 tirou 70. O que segurava a nota era a sorte de uma rodada só. Agora ele tira 93.
+  - Faixas da nota: 90 dominante, 75 muito forte, 60 acima da média, 40 na média, 25 abaixo, 10 fraco.
+- **Caixa ao lado do nome** marca ou desmarca o titular (no lugar dos botões ↑/↓). Arrastar continua funcionando. Com os titulares completos, marcar outro é recusado com aviso.
+- **Última linha só na tabela de titulares:** Total (padrão) ou Média, por um botão. FG% e FT% são sempre convertidos ÷ tentados. Se alguém não jogou no período, a linha diz quantos entraram na conta.

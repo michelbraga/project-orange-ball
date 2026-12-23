@@ -268,7 +268,7 @@ tr.overrow td { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(
 .roster th.sticky2 { width: 13.5rem; }
 .roster td.name { white-space: normal; }
 .roster .gamecol { width: 5.8rem; }
-.roster .actscol { width: 16.5rem; }
+.roster .actscol { width: 14rem; }
 @media (max-width: 480px) { .roster th.sticky2 { width: 9.5rem; } }
 .msg.flag:not(:empty) { position: sticky; top: 3.8rem; z-index: 4; width: fit-content; max-width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: .3rem .7rem; box-shadow: var(--shadow); }
 .msg.flag.error { border-color: var(--bad); }
@@ -290,3 +290,8 @@ tr.overrow td { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(
 
 /* tabelas de texto: o cabeçalho quebra linha para caber no celular */
 .prose th { white-space: normal; vertical-align: bottom; }
+
+/* caixa de titular ao lado do nome, em Meu time */
+.starter { width: 1.05rem; height: 1.05rem; margin: 0 .45rem 0 0; vertical-align: -.15em; accent-color: var(--accent); cursor: pointer; }
+.zonehead .seg { flex: none; }
+.zonehead .seg button { padding-left: .8rem; padding-right: .8rem; }

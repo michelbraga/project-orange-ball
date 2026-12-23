@@ -92,11 +92,13 @@
     return { cats: res, win: W / sims, tie: T / sims, loss: 1 - (W + T) / sims };
   }
 
-  // nota de 0 a 100: chance de vencer a rodada contra o time titular médio da liga (empate conta meio)
+  // chance de vencer 3 de 5 rodadas, dada a chance p de vencer uma (rodadas independentes)
+  const bestOf5 = (p) => p * p * p * (10 - 15 * p + 6 * p * p);
+  // nota de 0 a 100: chance de vencer uma melhor de 5 rodadas contra o time titular médio da liga (empate conta meio)
   function score(A, ref, cats) {
     const r = compare(A, ref, cats);
-    return { score: 100 * (r.win + r.tie / 2), result: r };
+    return { score: 100 * bestOf5(r.win + r.tie / 2), result: r };
   }
 
-  root.OBMatchup = { compare, score, team, cdf };
+  root.OBMatchup = { compare, score, bestOf5, team, cdf };
 })(typeof window !== 'undefined' ? window : globalThis);
