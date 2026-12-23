@@ -207,7 +207,7 @@ O v0 só precisa guardar os snapshots mensais e o recorte mensal da temporada co
 - Tela principal: tabela do ranking com nome, time, idade, valor dynasty, **médias projetadas do restante da temporada (t1)**, contribuição por categoria e % do teto (se ativado). Ordenável e com busca.
 - **As estatísticas projetadas de t2 e t3 não aparecem no site**: são as mais incertas e só entram no cálculo do valor dynasty. A página "Como funciona" explica que o valor considera as próximas temporadas. (Decisão do autor em 2026-11-22.)
 - Painel de configuração da liga (seção 6.1), salvo no navegador com `localStorage` e tolerante a falhas.
-- Página do jogador: histórico, projeção do restante da temporada e ajuste do analista, se houver.
+- Página do jogador: média da temporada até aqui, depois a projeção do restante da temporada (nesta ordem), histórico e ajuste do analista, se houver.
 - Página "Como funciona": metodologia em linguagem simples e data do último snapshot.
 - Rodapé: fonte dos dados e aviso de que o site não é afiliado à NBA.
 
@@ -589,11 +589,14 @@ Substitui os pesos da seção 6.3, o valor residual e o desconto por minutos de 
   - **Motivo:** um time muito forte do autor (Wembanyama, Luka, LaVine, Jabari Smith, Alexander-Walker e Lendeborg) tirava 79 e parecia pouco. A régua estava certa: em 12 ligas simuladas de 24 times (7 categorias), o time médio tirou 46 e o melhor de 288 tirou 70. O que segurava a nota era a sorte de uma rodada só. Agora ele tira 93.
   - Faixas da nota: 90 dominante, 75 muito forte, 60 acima da média, 40 na média, 25 abaixo, 10 fraco.
 - **Caixa ao lado do nome** marca ou desmarca o titular (no lugar dos botões ↑/↓). Arrastar continua funcionando. Com os titulares completos, marcar outro é recusado com aviso.
-- **Última linha só na tabela de titulares:** Total (padrão) ou Média, por um botão. FG% e FT% são sempre convertidos ÷ tentados. Se alguém não jogou no período, a linha diz quantos entraram na conta.
+- **Última linha só na tabela de titulares:** Total (padrão) ou Média, por um botão. FG% e FT% são sempre convertidos ÷ tentados. Quem não jogou no período soma zero (seção 30).
 
 ## 30. Período vale para nota, gráficos e Confronto (2026-12-23)
 
 - O botão de período (temporada, último mês, última semana, último jogo) é comum às abas Meu time e Confronto e muda tabelas, nota, gráficos e chances. Começa em Temporada.
 - **A nota deixou de usar a projeção:** as contas usam as médias reais do período. A calibração da seção 24 foi feita com médias reais de 20 jogos ou mais, então vale para Temporada; períodos curtos são menos confiáveis.
 - **O titular médio usa o mesmo período,** mas quem são os titulares da liga (times × titulares) vem sempre da projeção. Escolher os melhores de uma semana ou de um jogo inflaria a régua, porque pegaria só quem teve sorte.
-- Quem não jogou no período entra com a média da temporada (ou com a projeção, se não jogou nenhuma vez), com aviso na tela.
+- **Titular que não jogou no período conta como zero em tudo** e a linha fica vermelha, para o usuário trocar (pedido do autor; antes entrava com a média da temporada). Vale para nota, gráficos, Total/Média (a média divide por todos os titulares) e Confronto, dos dois lados.
+  - Zero turnovers ajuda na categoria TOV, e zero arremessos não mexe em FG%/FT%: é o que acontece na liga de verdade.
+  - A régua não muda: no titular médio, quem não jogou no período segue com a média da temporada, senão as ausências dos outros times subiriam a nota de todos.
+  - Em "Último jogo" todo mundo tem um último jogo, mesmo antigo; ninguém é zerado, e vale o aviso de ausência.

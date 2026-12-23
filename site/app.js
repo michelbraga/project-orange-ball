@@ -599,6 +599,16 @@
       }
     }
 
+    // médias reais até aqui, nas mesmas colunas da projeção logo abaixo
+    if (state.season) {
+      const now = (state.sById[id] || {}).temporada, sc = ['MIN', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'FG3M', 'TOV', 'FG_PCT', 'FT_PCT'];
+      app.append(h('h2', {}, 'Média na temporada até aqui'), now
+        ? h('div', { class: 'tablewrap' }, h('table', {},
+          h('thead', {}, h('tr', {}, sc.map((k) => h('th', { class: 'nosort' }, CAT_LABEL[k] || k)), h('th', { class: 'nosort' }, 'Jogos'))),
+          h('tbody', {}, h('tr', {}, sc.map((k) => h('td', {}, statText(now, k))), h('td', {}, now.J)))))
+        : h('p', { class: 'muted' }, 'Ainda não jogou nesta temporada.'));
+    }
+
     // projeção
     const t1 = p.proj.t1;
     app.append(h('h2', {}, 'Projeção para o restante da temporada'));
@@ -745,9 +755,9 @@
       ...S('Força do time e confrontos',
         P('Com login, você monta o seu time e o time titular recebe uma nota de 0 a 100: a chance de vencer uma melhor de 5 rodadas contra o time titular médio da sua liga, com empate valendo meio. ' +
           '50 é um time médio. Vence a rodada quem leva mais categorias.'),
-        P('Cada jogador entra com a média real do período que você escolher (temporada, último mês, última semana ou último jogo) e disputa um jogo. O time médio usa o mesmo período. Quem não jogou no período entra com a média da temporada. A sorte de cada noite vem de três temporadas de jogos reais: ' +
+        P('Cada jogador entra com a média real do período que você escolher (temporada, último mês, última semana ou último jogo) e disputa um jogo. O time médio usa o mesmo período. Titular que não jogou no período conta como zero em tudo e aparece em vermelho. A sorte de cada noite vem de três temporadas de jogos reais: ' +
           'tocos e roubos variam muito, pontos e rebotes de um time variam menos. Testamos em 3.000 confrontos montados com jogos passados, e quando a conta dizia 65% o time vencia perto de 65% das vezes. O teste usou médias de 20 jogos ou mais: períodos curtos são menos confiáveis. ' +
-          'A conta supõe que todos os titulares jogam: lesões de última hora não entram.')),
+          'Lesões de última hora não entram na conta.')),
       ...S('O que fica salvo',
         P('Sem login, a configuração do ranking e os salários que você informar ficam só neste navegador.'),
         P('Com login (opcional, pela sua conta Google), guardamos no nosso banco de dados o seu nome, e-mail e o endereço da sua foto, recebidos do Google, e as ligas e times que você criar. ' +

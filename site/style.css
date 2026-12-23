@@ -296,3 +296,7 @@ tr.overrow td { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(
 .zonehead .seg { flex: none; }
 .zonehead .seg button { padding-left: .8rem; padding-right: .8rem; }
 .period { margin: .2rem 0 .8rem; }
+/* titular que não jogou no período: conta como zero */
+.roster tr.out td, .roster tbody tr.out:hover td { background: color-mix(in srgb, var(--bad) 16%, var(--panel)); }
+.out .absent { color: var(--bad); }
+.names li.out { background: color-mix(in srgb, var(--bad) 16%, var(--panel)); border-radius: 4px; padding: 0 .4rem; margin: 0 -.4rem; }
