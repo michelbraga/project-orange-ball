@@ -13,7 +13,19 @@
   const TIPO_LABEL = { troca: 'Troca', papel: 'Mudança de papel', lesao: 'Lesão', uso: 'Uso', prospecto: 'Prospecto', outro: 'Outro' };
   const CONF_LABEL = { baixa: 'baixa', media: 'média', alta: 'alta' };
 
-  const state = { data: null, byId: {}, cfg: null, view: null, salaries: {}, cache: {} };
+  const state = { data: null, season: null, sById: {}, byId: {}, cfg: null, view: null, salaries: {}, cache: {}, tab: 'temporada', leagueId: null };
+  // as três listas públicas: o que mudou, o que esperar daqui para a frente e o valor de longo prazo
+  const TABS = {
+    temporada: { path: '#/', title: () => `Ranking da temporada ${state.data.temporada}`, gc: ['/', 'Ranking da temporada'],
+      value: 'quanto o jogador rendeu acima do último titular da liga nesta temporada, contando os jogos que perdeu. ',
+      stats: 'As médias são as reais, por jogo. ', medias: 'Médias reais por jogo na temporada', contrib: 'na temporada' },
+    projecao: { path: '#/projecao', title: () => `Projeção para o resto da temporada ${state.data.temporada}`, gc: ['/projecao', 'Projeção da temporada'],
+      value: 'quanto o jogador deve render acima do último titular da liga até o fim desta temporada, contando os jogos que deve perder. ',
+      stats: '', medias: 'Médias por jogo projetadas para o restante da temporada', contrib: 'no restante da temporada' },
+    dynasty: { path: '#/dynasty', title: () => 'Ranking dynasty', gc: ['/dynasty', 'Ranking dynasty'],
+      value: 'quanto o jogador rende acima do último titular da liga, somando as próximas temporadas pelos pesos da estratégia. ',
+      stats: 'As médias são a projeção para o restante da temporada. ', medias: 'Médias por jogo projetadas para o restante da temporada', contrib: 'no restante da temporada' },
+  };
 
   // ---------- utilidades ----------
   function h(tag, attrs, ...kids) {
@@ -50,7 +62,7 @@
       if (Number.isFinite(w) && w >= 0 && w <= 3 && w !== 1) weights[k] = w;
     }
     const teams = int(c.teams, 2, 40, d.teams);
-    const roster = int(c.roster, 5, 30, d.roster);
+    const roster = int(c.roster, 1, 30, d.roster);
     const starters = Math.min(int(c.starters, 1, 20, d.starters), roster);
     const strategy = V.STRATEGIES[c.strategy] ? c.strategy : d.strategy;
     let hw = null;
@@ -66,10 +78,46 @@
   }
   function setCfg(patch) {
     state.cfg = cleanCfg(Object.assign({}, state.cfg, patch));
-    store.set(CFG_KEY, state.cfg);
+    if (!state.leagueId) store.set(CFG_KEY, state.cfg);
+    else {                                   // com liga salva, só as preferências que não são da liga ficam guardadas
+      const { strategy, horizonWeights, showCap } = state.cfg;
+      store.set(CFG_KEY, Object.assign(cleanCfg(store.get(CFG_KEY, {})), { strategy, horizonWeights, showCap }));
+    }
     gcEvent('configurou-liga', 'Mudou a configuração da liga');
     renderTable();
     renderConfigSummary();
+  }
+  // ---------- liga salva como ponto de partida dos rankings ----------
+  // state.leagueId: liga em uso (null = configuração própria deste navegador). Mudar a configuração na página do ranking
+  // mexe só em state.cfg; a liga salva só muda em Minhas ligas > Ajustes.
+  const leagueInUse = () => window.OBLeague.saved().find((l) => l.id === state.leagueId) || null;
+  function useLeague(id) {
+    const l = window.OBLeague.saved().find((x) => x.id === id), own = cleanCfg(store.get(CFG_KEY, {}));
+    state.leagueId = l ? l.id : null;
+    state.cfg = l ? cleanCfg(Object.assign({}, l.config, { strategy: own.strategy, horizonWeights: own.horizonWeights, showCap: own.showCap })) : own;
+  }
+  const useDefaultLeague = () => { const d = window.OBLeague.defaultLeague(); if (d) useLeague(d.id); };
+  function leagueEdited() {
+    const l = leagueInUse(), c = state.cfg;
+    return !!l && (['teams', 'roster', 'starters'].some((k) => l.config[k] !== c[k]) || l.config.categories.join() !== c.categories.join() || Object.keys(c.weights).length > 0);
+  }
+  // Minhas ligas criou, editou, apagou ou trocou a padrão
+  function leagueChanged(id, asDefault) {
+    if (asDefault || (state.leagueId && !leagueInUse())) { if (window.OBLeague.defaultLeague()) useDefaultLeague(); else useLeague(null); }
+    else if (id === state.leagueId) useLeague(id);
+  }
+  let pickHost = null;
+  function drawLeaguePick() {
+    if (!pickHost) return;
+    const ls = window.OBLeague.saved(), def = window.OBLeague.defaultLeague();
+    if (!ls.length) { pickHost.replaceChildren(); return; }
+    const l = leagueInUse(), note = h('span', { class: 'small', role: 'status' });
+    pickHost.replaceChildren(h('label', {}, h('span', { class: 'sumlabel' }, 'Liga'),
+      h('select', { onchange: (e) => { useLeague(e.target.value); route(); } },
+        ls.map((x) => h('option', { value: x.id, selected: x === l }, x.nome + (x === def ? ' ★ padrão' : ''))), h('option', { value: '', selected: !l }, 'Outra configuração'))),
+      l && l !== def ? h('button', { type: 'button', class: 'btn small', onclick: async () => {
+        try { await window.OBLeague.setDefault(l); drawLeaguePick(); } catch (e) { note.textContent = e.message; } } }, '★ Tornar padrão') : '',
+      leagueEdited() ? h('span', { class: 'small edited' }, 'Alterada só nos rankings. ', h('button', { type: 'button', class: 'btn small', onclick: () => { useLeague(l.id); route(); } }, `Voltar para ${l.nome}`)) : '', note);
   }
   const valueCfg = () => {
     const { showCap, ...rest } = state.cfg;
@@ -81,6 +129,22 @@
     if (!state.cache[key]) state.cache[key] = V.rank(state.data.jogadores, valueCfg(), which);
     return state.cache[key];
   }
+
+  // linhas da lista aberta: mesmas colunas nas três, muda de onde vêm as médias e o valor
+  function board() {
+    if (state.tab === 'dynasty') return ranking();
+    const key = state.tab + JSON.stringify(valueCfg());
+    if (!state.cache[key]) {
+      const rows = state.tab === 'temporada'
+        ? state.season.jogadores.map((p) => Object.assign({ id: p.id, nome: p.nome, time: p.time, idade: p.idade }, p.temporada,
+          { JOGOS_DYN: Math.min(p.temporada.J / p.jogos_time, 1) }))
+        : state.data.jogadores.map((p) => Object.assign({ id: p.id, nome: p.nome, time: p.time, idade: p.idade }, p.proj.t1,
+          { JOGOS_DYN: p.proj.t1.JOGOS }));
+      state.cache[key] = V.rankSeason(rows, valueCfg());
+    }
+    return state.cache[key];
+  }
+  const lineOf = (id) => (state.tab === 'temporada' ? state.sById[id].temporada : state.byId[id].proj.t1);
 
   // ---------- estatísticas (GoatCounter: anônimo, sem cookies) ----------
   // O site muda de tela pelo "#", que o contador ignora; por isso cada tela é contada aqui, com um caminho próprio.
@@ -107,20 +171,26 @@
   // ---------- roteamento ----------
   function route() {
     const hash = location.hash.replace(/^#\/?/, '');
-    document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('on',
-      (a.dataset.nav === 'como' && hash.startsWith('como')) || (a.dataset.nav === 'ranking' && !hash.startsWith('como'))));
+    const isLeague = hash.startsWith('liga') || hash.startsWith('conta');
+    const tab = hash.startsWith('dynasty') ? 'dynasty' : hash.startsWith('projecao') ? 'projecao' : 'temporada';
+    const on = hash.startsWith('como') ? 'como' : isLeague ? 'liga' : hash.startsWith('jogador/') ? '' : tab;
+    document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('on', a.dataset.nav === on));
     const app = document.getElementById('app');
     app.replaceChildren();
     if (hash.startsWith('jogador/')) {
       const id = decodeURIComponent(hash.slice(8));
       renderPlayer(app, id);
-      gc({ path: '/jogador/' + id, title: (state.byId[id] || {}).nome || 'Jogador não encontrado' });
+      gc({ path: '/jogador/' + id, title: (state.byId[id] || state.sById[id] || {}).nome || 'Jogador não encontrado' });
     } else if (hash.startsWith('como-funciona')) {
       renderHow(app);
       gc({ path: '/como-funciona', title: 'Como funciona' });
+    } else if (isLeague) {
+      window.OBLeague.render(app, hash);
     } else {
+      state.tab = tab;
+      document.title = TABS[tab].title() + ' · Orange Ball';
       renderRanking(app);
-      gc({ path: '/', title: 'Ranking' });
+      gc({ path: TABS[tab].gc[0], title: TABS[tab].gc[1] });
     }
     window.scrollTo(0, 0);
   }
@@ -129,18 +199,24 @@
   let tableHost = null, summaryHost = null, countHost = null;
 
   function renderRanking(app) {
+    const T = TABS[state.tab];
+    if (state.tab === 'temporada' && !state.season) {
+      app.append(h('h1', {}, T.title()), h('p', { class: 'error' }, 'Não foi possível carregar as estatísticas da temporada. Tente recarregar a página.'));
+      return;
+    }
     app.append(
       h('div', { class: 'headline' },
-        h('h1', {}, 'Ranking dynasty'),
+        h('h1', {}, T.title()),
         h('div', { class: 'tools' },
           h('input', { type: 'search', placeholder: 'Buscar jogador ou time', 'aria-label': 'Buscar jogador ou time',
             value: state.view.q || '', oninput: (e) => { state.view.q = e.target.value; renderTable(); } }),
           viewToggle(),
           countHost = h('span', { class: 'count' }))),
       configPanel(),
+      window.OBLeague.invite() || '',
       tableHost = h('div', { class: 'tablewrap' }),
-      h('p', { class: 'hint' }, 'Valor = quanto o jogador rende acima do último titular da liga, somando as próximas temporadas pelos pesos da estratégia. ',
-        'As médias são a projeção para o restante da temporada. ', h('a', { href: '#/como-funciona' }, 'Como funciona')));
+      h('p', { class: 'hint' }, 'Valor = ' + T.value + T.stats,
+        `Dados até ${dataBR(state.tab === 'temporada' ? state.season.data_corte : state.data.data_corte)}. `, h('a', { href: '#/como-funciona' }, 'Como funciona')));
     renderConfigSummary();
     renderTable();
   }
@@ -156,20 +232,25 @@
   }
 
   function renderConfigSummary() {
+    drawLeaguePick();
     if (!summaryHost) return;
     const c = state.cfg;
     const cats = c.categories.length === 9 ? '9 categorias' : c.categories.map((x) => CAT_LABEL[x]).join(', ');
-    summaryHost.textContent = `${c.teams} times · ${c.roster} no elenco · ${c.starters} titulares · ${cats} · ${STRAT_LABEL[c.strategy]}` +
-      (c.horizonWeights ? ' (pesos próprios)' : '');
+    summaryHost.textContent = `${c.teams} times · ${c.roster} no elenco · ${c.starters} titulares · ${cats}` +
+      (state.tab !== 'dynasty' ? '' : ` · ${STRAT_LABEL[c.strategy]}` + (c.horizonWeights ? ' (pesos próprios)' : ''));
   }
 
   function configPanel() {
     const c = state.cfg;
+    const dyn = state.tab === 'dynasty';      // estratégia, cap e peso das temporadas só existem no dynasty
     // faixa no topo: resumo da liga sempre visível; os campos abrem abaixo, na largura inteira
     const wrap = h('section', { class: 'panel config', 'aria-label': 'Configuração da liga' });
     const det = h('details', {});
-    det.append(h('summary', {}, h('span', { class: 'sumlabel' }, 'Sua liga'),
-      summaryHost = h('span', { class: 'sumtext' }), h('span', { class: 'btn editbtn' }, 'Editar liga')));
+    pickHost = h('div', { class: 'leaguepick' });
+    wrap.append(pickHost);
+    const inUse = leagueInUse();
+    det.append(h('summary', {}, window.OBLeague.saved().length ? null : h('span', { class: 'sumlabel' }, 'Sua liga'),
+      summaryHost = h('span', { class: 'sumtext' }), h('span', { class: 'btn editbtn' }, window.OBLeague.saved().length ? 'Ajustar aqui' : 'Editar liga')));
 
     // categorias
     const cats = h('div', { class: 'cats' });
@@ -191,7 +272,7 @@
     const num = (key, label, lo, hi) => h('label', {}, label, h('input', { type: 'number', min: lo, max: hi, value: c[key], inputmode: 'numeric',
       onchange: (e) => { setCfg({ [key]: e.target.value }); e.target.value = state.cfg[key]; } }));
     det.append(h('div', { class: 'field' }, h('span', { class: 'lbl' }, 'Formato'),
-      h('div', { class: 'row3' }, num('teams', 'Times', 2, 40), num('roster', 'Elenco', 5, 30), num('starters', 'Titulares', 1, 20))));
+      h('div', { class: 'row3' }, num('teams', 'Times', 2, 40), num('roster', 'Elenco', 1, 30), num('starters', 'Titulares', 1, 20))));
 
     // estratégia
     const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Estratégia do seu time' });
@@ -200,10 +281,10 @@
         onclick: () => { setCfg({ strategy: k, horizonWeights: null }); seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.title === STRAT_LABEL[k])); } },
         { titulo: 'Título', equilibrado: 'Equilibrado', reconstrucao: 'Reconstrução' }[k]));
     }
-    det.append(h('div', { class: 'field' }, h('span', { class: 'lbl' }, 'Estratégia do seu time'), seg,
+    if (dyn) det.append(h('div', { class: 'field' }, h('span', { class: 'lbl' }, 'Estratégia do seu time'), seg,
       h('p', { class: 'hint' }, 'Muda o peso desta temporada e das próximas no valor.')));
 
-    det.append(h('div', { class: 'field' }, h('label', { class: 'toggle' },
+    if (dyn) det.append(h('div', { class: 'field' }, h('label', { class: 'toggle' },
       h('input', { type: 'checkbox', checked: c.showCap, onchange: (e) => setCfg({ showCap: e.target.checked }) }),
       'Mostrar % justo do cap')));
 
@@ -221,14 +302,16 @@
     const hwInputs = [0, 1, 2].map((i) => h('input', { type: 'number', min: 0, max: 1, step: 0.05, value: Math.round(hw[i] * 100) / 100 }));
     const applyHw = () => setCfg({ horizonWeights: hwInputs.map((x) => x.value) });
     hwInputs.forEach((x) => x.addEventListener('change', applyHw));
-    adv.append(h('div', { class: 'field' }, h('span', { class: 'lbl' }, 'Peso de cada temporada'),
+    if (dyn) adv.append(h('div', { class: 'field' }, h('span', { class: 'lbl' }, 'Peso de cada temporada'),
       h('div', { class: 'row3' }, h('label', {}, 'Esta', hwInputs[0]), h('label', {}, 'Próxima', hwInputs[1]), h('label', {}, 'Seguinte', hwInputs[2])),
       h('p', { class: 'hint' }, 'Os pesos são normalizados para somar 1. Escolher uma estratégia acima volta ao padrão dela.')));
     det.append(adv);
     det.append(h('div', { class: 'field actions' },
       h('button', { class: 'btn primary', type: 'button', onclick: () => { det.open = false; } }, 'Pronto'),
       h('button', { class: 'btn', type: 'button', onclick: () => {
-        state.cfg = cleanCfg({}); store.set(CFG_KEY, state.cfg); route(); } }, 'Voltar ao padrão')));
+        if (inUse) useLeague(inUse.id); else { state.cfg = cleanCfg({}); store.set(CFG_KEY, state.cfg); }
+        route(); } }, inUse ? `Voltar para ${inUse.nome}` : 'Voltar ao padrão'),
+      inUse ? h('span', { class: 'hint' }, 'O que você muda aqui vale só para os rankings. A liga salva não é alterada.') : null));
     // os campos ficam numa grade, lado a lado
     const grid = h('div', { class: 'configgrid' });
     [...det.children].slice(1).forEach((el) => grid.append(el));
@@ -239,28 +322,31 @@
 
   function columns() {
     const c = state.cfg;
+    const dyn = state.tab === 'dynasty';
     const cols = [
       { key: 'rank', label: '#', cls: 'rank sticky1', get: (r) => r.rank },
       { key: 'nome', label: 'Jogador', cls: 'l name sticky2', get: (r) => r.nome, text: true },
-      { key: 'valor', label: 'Valor', cls: 'value', get: (r) => r.valor_dynasty, fmt: (v) => fmt(v, 2) },
+      { key: 'valor', label: 'Valor', cls: 'value', get: (r) => (dyn ? r.valor_dynasty : r.valor), fmt: (v) => fmt(v, 2) },
     ];
-    if (c.showCap) cols.push({ key: 'teto', label: '% cap', title: '% justo do cap: quanto do cap de um time faz sentido gastar no jogador', get: (r) => r.pct_teto, fmt: (v) => fmt(v, 1) });
+    if (dyn && c.showCap) cols.push({ key: 'teto', label: '% cap', title: '% justo do cap: quanto do cap de um time faz sentido gastar no jogador', get: (r) => r.pct_teto, fmt: (v) => fmt(v, 1) });
     cols.push({ key: 'time', label: 'Time', cls: 'l', get: (r) => r.time, text: true },
       { key: 'idade', label: 'Idade', get: (r) => r.idade, fmt: (v) => (v == null ? '—' : v) });
+    if (state.tab === 'temporada') cols.push({ key: 'J', label: 'J', title: 'Jogos disputados', get: (r) => lineOf(r.id).J, fmt: (v) => fmt(v, 0) });
+    if (state.tab === 'projecao') cols.push({ key: 'JOGOS', label: '% jogos', title: 'Parte dos jogos restantes que ele deve disputar', get: (r) => lineOf(r.id).JOGOS, fmt: (v) => pct(v, 0) });
     if (state.view.mode === 'contrib') {
       for (const k of c.categories) cols.push({ key: 'z_' + k, label: CAT_LABEL[k], get: (r) => r.contrib[k], z: true });
     } else {
-      cols.push({ key: 'MIN', label: 'MIN', get: (r) => state.byId[r.id].proj.t1.MIN, fmt: (v) => fmt(v, 1) });
+      cols.push({ key: 'MIN', label: 'MIN', get: (r) => lineOf(r.id).MIN, fmt: (v) => fmt(v, 1) });
       for (const k of c.categories) {
         if (k === 'FG_PCT') cols.push({ key: k, label: 'FG%', cat: k, get: (r) => ratio(r.id, 'FGM', 'FGA'), fmt: (v) => pct(v, 1) });
         else if (k === 'FT_PCT') cols.push({ key: k, label: 'FT%', cat: k, get: (r) => ratio(r.id, 'FTM', 'FTA'), fmt: (v) => pct(v, 1) });
-        else cols.push({ key: k, label: CAT_LABEL[k], cat: k, get: (r) => state.byId[r.id].proj.t1[k],
+        else cols.push({ key: k, label: CAT_LABEL[k], cat: k, get: (r) => lineOf(r.id)[k],
           fmt: (v) => fmt(v, ['STL', 'BLK', 'FG3M', 'TOV'].includes(k) ? 2 : 1) });
       }
     }
     return cols;
   }
-  const ratio = (id, m, a) => { const t = state.byId[id].proj.t1; return t[a] ? t[m] / t[a] : null; };
+  const ratio = (id, m, a) => { const t = lineOf(id); return t[a] ? t[m] / t[a] : null; };
 
   // mesma escala de cor nos dois modos: verde = ajuda o time naquela categoria, vermelho = atrapalha
   function zColor(v) {
@@ -275,14 +361,14 @@
 
   function renderTable() {
     if (!tableHost) return;
-    const rows = ranking();
+    const rows = board();
     const cols = columns();
     const q = norm(state.view.q);
     const counts = {};
-    for (const r of rows) { const t = trend(state.byId[r.id]); if (t) counts[t.nivel] = (counts[t.nivel] || 0) + 1; }
+    for (const r of rows) { const t = trend(state.byId[r.id] || {}); if (t) counts[t.nivel] = (counts[t.nivel] || 0) + 1; }
     const tsel = new Set(state.view.trend || []);
     let list = rows.filter((r) => !q || norm(r.nome).includes(q) || norm(r.time).includes(q));
-    if (tsel.size) list = list.filter((r) => { const t = trend(state.byId[r.id]); return t && tsel.has(t.nivel); });
+    if (tsel.size) list = list.filter((r) => { const t = trend(state.byId[r.id] || {}); return t && tsel.has(t.nivel); });
     const sc = cols.find((x) => x.key === state.view.sort) || cols[0];
     if (sc.key !== 'rank') {
       const dir = state.view.dir || (sc.text ? 1 : -1);
@@ -307,7 +393,7 @@
     const body = h('tbody');
     const sal = state.salaries;
     for (const r of list) {
-      const p = state.byId[r.id];
+      const p = state.byId[r.id] || {};
       // a linha inteira leva à página do jogador (o nome continua sendo o link, para teclado e "abrir em nova aba")
       const tr = h('tr', { class: 'rowlink', onclick: (e) => {
         if (e.target.closest('a, button, input') || window.getSelection().toString()) return;
@@ -341,8 +427,8 @@
       body.append(tr);
     }
     const capText = state.view.mode === 'contrib'
-      ? 'Contribuição de cada categoria no restante da temporada (0 = média dos jogadores de elenco; verde ajuda, vermelho atrapalha). '
-      : 'Médias por jogo projetadas para o restante da temporada (verde ajuda o seu time, vermelho atrapalha). ';
+      ? `Contribuição de cada categoria ${TABS[state.tab].contrib} (0 = média dos jogadores de elenco; verde ajuda, vermelho atrapalha). `
+      : TABS[state.tab].medias + ' (verde ajuda o seu time, vermelho atrapalha). ';
     const table = h('table', { 'aria-describedby': 'tcap' }, h('thead', {}, thead), body);
     // a legenda fica fora da tabela para quebrar linha na largura da tela (a tabela pode rolar de lado)
     const cap = h('p', { class: 'tcap muted small', id: 'tcap' }, capText, h('b', {}, 'Clique em um jogador para ver a análise completa.'));
@@ -443,15 +529,38 @@
     return ['Fraco', 'var(--bad)'];
   }
 
+  const WINDOWS = [['temporada', 'Temporada'], ['mes', 'Último mês'], ['semana', 'Última semana'], ['jogo', 'Último jogo']];
+  function windowTable(s) {
+    const cs = ['MIN', ...V.ALL_CATS];
+    return h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['Período', 'Jogos', ...cs.map((k) => CAT_LABEL[k] || k)].map((x, i) => h('th', { class: 'nosort' + (i ? '' : ' l') }, x)))),
+      h('tbody', {}, WINDOWS.filter(([k]) => s[k]).map(([k, label]) => h('tr', {}, h('td', { class: 'l' }, label), h('td', {}, s[k].J), cs.map((c) => h('td', {}, statText(s[k], c))))))));
+  }
+  function statText(line, c) {
+    if (!line) return '—';
+    if (c === 'FG_PCT') return pct(line.FGA ? line.FGM / line.FGA : null);
+    if (c === 'FT_PCT') return pct(line.FTA ? line.FTM / line.FTA : null);
+    return fmt(line[c], ['STL', 'BLK', 'FG3M', 'TOV'].includes(c) ? 2 : 1);
+  }
+
   // ---------- jogador ----------
   function renderPlayer(app, id) {
     const p = state.byId[id];
+    const back = TABS[state.tab];
+    if (!p && state.sById[id]) {             // estreou depois do último snapshot: ainda sem projeção
+      const s = state.sById[id];
+      document.title = `${s.nome} · Orange Ball`;
+      app.append(h('a', { class: 'back', href: back.path }, '← Ranking'), h('div', { class: 'player-head' }, h('div', {}, h('h1', {}, s.nome),
+        h('p', { class: 'muted' }, [s.time, s.idade != null ? `${s.idade} anos` : null].filter(Boolean).join(' · ')))),
+        h('p', {}, 'Este jogador estreou depois da última atualização das projeções. A análise completa entra na próxima.'),
+        h('h2', {}, 'Na temporada'), windowTable(s));
+      return;
+    }
     if (!p) { app.append(h('p', { class: 'error' }, 'Jogador não encontrado neste snapshot. '), h('a', { href: '#/' }, 'Voltar ao ranking')); return; }
     const rows = ranking();
     const r = rows.find((x) => x.id === id);
     const c = state.cfg;
     document.title = `${p.nome} · Orange Ball`;
-    app.append(h('a', { class: 'back', href: '#/' }, '← Ranking'));
+    app.append(h('a', { class: 'back', href: back.path }, '← Ranking'));
     app.append(h('div', { class: 'player-head' },
       h('div', {}, h('h1', {}, p.nome), h('p', { class: 'muted' }, [p.time || 'Sem time', p.idade != null ? `${p.idade} anos` : null,
         p.prospecto ? 'prospecto' : null].filter(Boolean).join(' · ')),
@@ -619,8 +728,20 @@
           'Clique nos triângulos acima da tabela para ver só os jogadores de cada nível; passe o mouse (ou toque) nos triângulos de um jogador para ver as categorias.'),
         P('Na página do jogador, "Onde ele ajuda o seu time" compara cada categoria com os jogadores que estariam nos elencos da sua liga: ' +
           '"top 10%" quer dizer que ele é melhor que 90% deles naquela categoria.')),
+      ...S('As três listas',
+        P('Ranking da temporada: o que cada jogador já fez, com as médias reais e os jogos que perdeu. Projeção: o que esperar até o fim desta temporada. ' +
+          'Dynasty: esta temporada e as duas próximas. As três usam a mesma conta de valor e a mesma configuração de liga.')),
+      ...S('Força do time e confrontos',
+        P('Com login, você monta o seu time e o time titular recebe uma nota de 0 a 100: a chance de vencer uma rodada contra o time titular médio da sua liga, com empate valendo meio. ' +
+          '50 é um time médio. Vence a rodada quem leva mais categorias.'),
+        P('Cada jogador entra com a média projetada para o restante da temporada e disputa um jogo. A sorte de cada noite vem de três temporadas de jogos reais: ' +
+          'tocos e roubos variam muito, pontos e rebotes de um time variam menos. Testamos em 3.000 confrontos montados com jogos passados, e quando a conta dizia 65% o time vencia perto de 65% das vezes. ' +
+          'A conta supõe que todos os titulares jogam: lesões de última hora não entram.')),
       ...S('O que fica salvo',
-        P('A configuração da sua liga e os salários que você informar ficam só neste navegador. Não há conta nem login.'),
+        P('Sem login, a configuração do ranking e os salários que você informar ficam só neste navegador.'),
+        P('Com login (opcional, pela sua conta Google), guardamos no nosso banco de dados o seu nome, e-mail e o endereço da sua foto, recebidos do Google, e as ligas e times que você criar. ' +
+          'Só você vê os seus dados: outros visitantes não têm acesso, e o administrador do site só os usa para manter o serviço. Não enviamos e-mails automáticos nem repassamos dados. ' +
+          'Você pode apagar a conta e tudo o que salvou na página "Minha conta".'),
         P('Contamos as visitas de forma anônima e sem cookies, com o GoatCounter: quais páginas são abertas, de onde veio o acesso ' +
           'e o tipo de aparelho. Nada que identifique você.'))));
   }
@@ -643,7 +764,27 @@
       return;
     }
     for (const p of state.data.jogadores) state.byId[p.id] = p;
-    document.getElementById('snapshot-date').textContent = `Dados até ${dataBR(state.data.data_corte)}.`;
+    try {                                    // sem este arquivo, só a lista da temporada fica fora do ar
+      const res = await fetch('data/temporada.json', { cache: 'no-cache' });
+      if (!res.ok) throw new Error(res.status);
+      state.season = await res.json();
+      for (const p of state.season.jogadores) state.sById[p.id] = p;
+    } catch (e) { state.season = null; }
+    window.OBLeague.init({ h, fmt, pct, V, state, gc, gcEvent, norm, dataBR, statText, zColor, int, WINDOWS, CAT_LABEL, CAT_NAME, route, leagueChanged });
+    await window.OBAccount.init();
+    window.OBLeague.renderAccountLink();
+    if (window.OBAccount.user) {             // espera as ligas por até 3 s; se demorar, abre com a configuração local e troca depois
+      let shown = false;
+      const got = window.OBLeague.load().then(() => {
+        if (shown && state.leagueId) return;
+        useDefaultLeague();
+        if (shown && !/^#\/?(liga|conta|como|jogador)/.test(location.hash)) route();
+      }).catch(() => { /* sem conexão: segue com a configuração deste navegador */ });
+      await Promise.race([got, new Promise((r) => setTimeout(r, 3000))]);
+      shown = true;
+    }
+    document.getElementById('snapshot-date').textContent = `Projeções com dados até ${dataBR(state.data.data_corte)}` +
+      (state.season ? `; estatísticas da temporada até ${dataBR(state.season.data_corte)}.` : '.');
     window.addEventListener('hashchange', route);
     route();
   }

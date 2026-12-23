@@ -1,0 +1,81 @@
+"""Estatísticas REALIZADAS da temporada corrente para o site (CLAUDE.md, seção 24).
+
+Gera `site/data/temporada.json`: por jogador, as médias por jogo em quatro janelas (temporada, último mês,
+última semana e último jogo). São fatos, não projeções: não passam pelo modelo nem mexem nos snapshots, e por isso
+podem ser atualizados com mais frequência que o ranking.
+
+Uso:
+  python -m pipeline.season            # usa os logs já baixados
+  python -m pipeline.season --baixar   # baixa antes só os jogos da temporada corrente (cerca de 1 minuto)
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+from pathlib import Path
+
+import pandas as pd
+
+from pipeline.ingest import current_season_start, season_str
+
+ROOT = Path(__file__).resolve().parents[1]
+RAW = ROOT / "data" / "raw"
+OUT = ROOT / "site" / "data" / "temporada.json"
+STATS = ["MIN", "PTS", "REB", "AST", "STL", "BLK", "FG3M", "TOV", "FGM", "FGA", "FTM", "FTA"]
+WINDOWS = {"mes": 30, "semana": 7}       # dias corridos, contando o último dia com jogos
+
+
+def _means(g: pd.DataFrame) -> pd.DataFrame:
+    by = g.groupby("PLAYER_ID")
+    out = by[STATS].mean().round(3)
+    out.insert(0, "J", by.size())
+    return out
+
+
+def build(logs: pd.DataFrame, season: str, ages: dict | None = None) -> dict:
+    """`logs`: um registro por jogador-jogo da temporada. Só conta jogo em que o jogador entrou em quadra."""
+    d = logs.copy()
+    d["GAME_DATE"] = pd.to_datetime(d["GAME_DATE"])
+    last = d["GAME_DATE"].max()
+    team_games = d.groupby("TEAM_ABBREVIATION")["GAME_ID"].nunique()
+    d = d[d["MIN"] > 0].sort_values(["GAME_DATE", "GAME_ID"])
+    latest = d.groupby("PLAYER_ID").tail(1).set_index("PLAYER_ID")
+    frames = {"temporada": _means(d)}
+    for k, days in WINDOWS.items():
+        frames[k] = _means(d[d["GAME_DATE"] > last - pd.Timedelta(days=days)])
+    frames["jogo"] = _means(latest.reset_index())
+    records = {k: f.to_dict("index") for k, f in frames.items()}
+    ages = ages or {}
+    players = []
+    for pid, r in latest.iterrows():
+        p = {"id": str(pid), "nome": r["PLAYER_NAME"], "time": r["TEAM_ABBREVIATION"], "idade": ages.get(str(pid)),
+             "jogos_time": int(team_games[r["TEAM_ABBREVIATION"]]),
+             "ultimo": {"data": r["GAME_DATE"].date().isoformat(), "partida": r["MATCHUP"], "resultado": r["WL"]}}
+        for k in frames:
+            if pid in records[k]:
+                p[k] = records[k][pid]
+        players.append(p)
+    return {"schema": 1, "temporada": season, "data_corte": last.date().isoformat(), "jogadores": players}
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--baixar", action="store_true", help="baixa os jogos da temporada corrente antes")
+    a = ap.parse_args(argv)
+    start = current_season_start(dt.date.today())
+    if a.baixar:
+        from pipeline.ingest import ingest_seasons
+        ingest_seasons(start, start, start)
+    season = season_str(start)
+    logs = pd.read_parquet(RAW / "gamelogs" / f"{season}.parquet")
+    ps = pd.read_parquet(ROOT / "data" / "processed" / "player_seasons.parquet")
+    ps = ps[ps.season_start == start]
+    ages = {str(i): int(x) for i, x in zip(ps.player_id, ps.idade) if pd.notna(x)}
+    data = build(logs, season, ages)
+    OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
+    print(f"{OUT.relative_to(ROOT)}: {len(data['jogadores'])} jogadores, jogos até {data['data_corte']}, {OUT.stat().st_size // 1024} KB")
+
+
+if __name__ == "__main__":
+    main()

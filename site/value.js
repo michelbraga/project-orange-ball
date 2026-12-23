@@ -193,5 +193,20 @@
     return out;
   }
 
-  root.OBValue = { ALL_CATS, STRATEGIES, DEFAULTS, league, seasonValue, rank, capShares, soften };
+  /* Ranking de UMA temporada (realizada ou projetada), sem horizonte dynasty: mesma conta de seasonValue.
+   * rows: linhas por jogo com id, nome, time, idade e JOGOS_DYN = fração de jogos a considerar. */
+  function rankSeason(rows, cfg) {
+    const lg = league(cfg);
+    const out = seasonValue(rows, lg).map((s, i) => {
+      const r = rows[i], o = { id: r.id, nome: r.nome, time: r.time, idade: r.idade, valor: s.var, raw: s.raw, pool_t1: s.inPool, contrib: {} };
+      for (const c of lg.categories) o.contrib[c] = w(lg, c) * s['z_' + c];
+      return o;
+    });
+    const key = (v) => Math.round(v * 1e9) / 1e9;
+    out.sort((a, b) => (key(b.valor) - key(a.valor)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    out.forEach((o, i) => { o.rank = i + 1; });
+    return out;
+  }
+
+  root.OBValue = { ALL_CATS, STRATEGIES, DEFAULTS, league, seasonValue, rank, rankSeason, capShares, soften };
 })(typeof window !== 'undefined' ? window : globalThis);

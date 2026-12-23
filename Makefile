@@ -2,7 +2,7 @@
 UV ?= $(HOME)/.local/bin/uv
 PY := $(UV) run python
 
-.PHONY: setup ingest model report build overlay publish preview backtest test update
+.PHONY: setup ingest model report build stats overlay publish preview backtest test update
 
 setup:      ## instala o ambiente Python travado em uv.lock
 	$(UV) sync
@@ -21,6 +21,10 @@ report:     ## gera snapshots/AAAA-MM/report.md (com os ajustes atuais)
 
 build:      ## valida e aplica os ajustes, gera snapshots/AAAA-MM/projections.json e site/data/current.json
 	$(PY) -m pipeline.build
+	$(PY) -m pipeline.season
+
+stats:      ## só as estatísticas da temporada (baixa os jogos e gera site/data/temporada.json); não mexe nas projeções
+	$(PY) -m pipeline.season --baixar
 
 overlay: build   ## só os ajustes, sem rodar o modelo de novo (make overlay publish)
 

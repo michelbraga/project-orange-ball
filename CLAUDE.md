@@ -512,3 +512,47 @@ O primeiro snapshot (2026-11) foi gerado mas **não foi commitado**, à espera d
   - o espaço entre colunas diminuiu;
   - abaixo de 1100 px de largura, as margens da página também diminuem.
 - Com as 9 categorias, a tabela cabe sem rolagem lateral a partir de 1024 px de largura. No celular continua rolando de lado, com jogador e posição fixos à esquerda.
+
+## 24. Três rankings públicos, contas e área da liga (2026-12-23)
+
+Substitui o "sem login" e o "sem contas de usuário" das seções 1 e 10. As listas continuam abertas; o login só é preciso para criar ligas.
+
+**Área pública:** `#/` ranking da temporada (médias reais), `#/projecao` resto da temporada e `#/dynasty` (o ranking original). Mesma tabela, configuração e filtros nas três.
+- As duas listas novas usam a mesma conta de valor, com uma temporada só (`rankSeason` em `value.js`). Na da temporada, a disponibilidade é jogos disputados ÷ jogos do time; na projeção, a fração de jogos prevista para o restante (`JOGOS`).
+- Estratégia, % do cap e peso das temporadas só aparecem no dynasty.
+
+**Estatísticas realizadas:** `pipeline/season.py` gera `site/data/temporada.json` (temporada, 30 dias, 7 dias e último jogo). São fatos, separados dos snapshots. **`make stats`** baixa os jogos e atualiza só esse arquivo, sem rodar o modelo; `make build` também o regenera.
+
+**Área com login** (`site/account.js`, `site/league.js`): criar liga (nome, estatísticas, elenco, titulares e número de times), Meu time, Confronto e Ajustes. (A aba Time titular existiu e foi absorvida por Meu time; ver seção 26.)
+- O número de times não foi pedido pelo autor; entrou porque define o time médio, que é a régua da nota.
+- Em localhost sem `config.js` preenchido, o login entra em **modo de teste** (dados no navegador). No site publicado sem `config.js`, aparece "em breve".
+
+**Nota de 0 a 100** (`site/matchup.js`): chance de vencer uma rodada contra o titular médio da liga (média dos times × titulares melhores), com empate valendo meio. Na liga padrão, os 6 melhores jogadores dão 93, times de um draft equilibrado ficam entre 40 e 57 e o fundo da liga dá 0.
+- Usa a projeção do restante da temporada e um jogo por titular. Supõe que todos jogam; quem está há mais de 14 dias parado ganha um aviso.
+- Variância por jogo ≈ proporcional à média, com correlação entre categorias, medidas em 2023-26.
+- **Calibração** (`python -m pipeline.matchup_check`, 3.000 confrontos com jogos de 2024-26): previsto 65% → real 65%; 75% → 76%; 85% → 81%. As constantes usam as mesmas temporadas do teste, mas só descrevem a variação por jogo, não o resultado dos confrontos.
+
+**Banco:** Supabase, com `supabase/schema.sql` (cada pessoa só acessa as próprias ligas; o e-mail fica só na área de login) e o passo a passo em `supabase/COMO-LIGAR.md`. Login só com Google, sem nenhum e-mail automático. O cliente é próprio e pequeno, sem biblioteca externa, e o `index.html` tem uma política de segurança (CSP) que só aceita scripts do site e do GoatCounter.
+
+**Verificado em 2026-12-23 com o projeto real:** sem login, o banco recusa ler, criar, alterar e apagar; o autor entrou com o Google e criou uma liga; `supabase/teste-isolamento.sql`, que finge ser outra pessoa logada, deu PASSOU (resultado informado pelo autor). Rodar esse teste de novo a cada mudança no `schema.sql`.
+
+**Política de privacidade:** `site/privacidade.html`, revisada pelo autor. Atualizar se mudar o que é guardado.
+
+**Em aberto:** clicar em *Publish app* no Google depois que o site estiver no ar; até lá só entram os *test users*. O plano grátis do Supabase pausa o projeto após 1 semana sem uso.
+
+## 25. Monitorados e titulares por arrastar e soltar (2026-12-23)
+
+- **Meu time** tem três áreas com estatísticas e média: Titulares, Meu time (quem não é titular) e Monitorados (possíveis alvos de troca, até 30, coluna `monitorados` da tabela `ligas`). No topo, o gráfico de força por categoria, com as faixas fraco/média/forte (limites de 43% e 57% de chance contra o titular médio).
+- **Escalação em teste:** arrastar para Titulares só muda um rascunho. Só o botão "Salvar como time titular" grava.
+- **Monitorado como titular é só simulação:** a nota é calculada, mas não dá para salvar enquanto ele não for levado para o time. Soltar um monitorado em Meu time o traz para o elenco e isso grava na hora.
+- Com os titulares completos, é preciso soltar em cima de quem sai.
+- Usa eventos de ponteiro, sem biblioteca: no mouse a linha toda arrasta; no toque, só a alça ⠿. Os botões ↑/↓ fazem o mesmo pelo teclado.
+- O `schema.sql` pode ser rodado de novo inteiro para criar a coluna nova sem perder dados.
+
+## 26. Liga salva como configuração dos rankings (2026-12-23)
+
+- **A aba Time titular saiu:** Meu time já mostra a força e permite montar a escalação.
+- **Os três rankings e a página do jogador abrem com a liga padrão** de quem está logado (estatísticas, times, elenco e titulares). A faixa do topo tem um seletor com todas as ligas e "Outra configuração", que é a configuração própria guardada no navegador.
+- **A liga padrão fica na conta:** coluna `padrao_em` (data) da tabela `ligas`; vale a mais recente e, sem nenhuma, a primeira liga criada. Troca-se por "Tornar padrão" nos rankings ou em Minhas ligas.
+- **Ajustar nos rankings nunca altera a liga salva:** a mudança vale para as três listas até recarregar a página, trocar de liga ou clicar em "Voltar para <liga>". A liga só muda em Minhas ligas > Ajustes.
+- Estratégia, peso das temporadas e % do cap não fazem parte da liga: são preferências do navegador e continuam ao trocar de liga.
