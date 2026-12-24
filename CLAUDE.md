@@ -616,7 +616,8 @@ Substitui os pesos da seção 6.3, o valor residual e o desconto por minutos de 
 
 ## 33. Atualização diária pelo GitHub (2026-12-23)
 
-- **Todo dia às 9h de Brasília** (12h UTC; o GitHub pode atrasar) e a cada push, o workflow roda `python -m pipeline.daily` e publica. Atualiza `temporada.json` e `lesoes.json`, sem commit.
+- **Todo dia por volta das 9h de Brasília** (três tentativas: 8h43, 9h17 e 10h37) e a cada push, o workflow roda `python -m pipeline.daily` e publica. Atualiza `temporada.json` e `lesoes.json`, sem commit.
+- **Por que três tentativas:** em 24/12, primeiro dia do agendamento às 9h em ponto, o GitHub não criou a execução. A documentação dele avisa que agendamentos em hora cheia podem atrasar ou ser descartados. Para rodar na mão: `gh workflow run pages.yml`.
 - **Fonte dos jogos novos: ESPN,** porque o stats.nba.com bloqueia servidores de nuvem. A base são os jogos já baixados da NBA, em `data/processed/gamelogs_current.parquet` (no git, gravado por `make stats` e `make build`). O último dia da base é refeito.
 - **Conferência:** com a base cortada em 01/12 e 21 dias (134 jogos) refeitos só com a ESPN, os 501 jogadores saíram iguais aos da NBA, menos 1 turnover de um jogador e até 1 minuto em 0,4% das linhas.
 - **Projeções, dynasty e tendência continuam mensais e manuais,** com revisão do autor. O aviso de data mostra as duas datas.

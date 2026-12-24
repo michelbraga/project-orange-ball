@@ -7,7 +7,11 @@ on:
     branches: [main]
     paths: ["site/**", "overlays/lesoes.yaml", ".github/workflows/pages.yml"]
   schedule:
-    - cron: "0 12 * * *"       # 9h em Brasília, depois dos últimos jogos da noite
+    # O GitHub atrasa ou descarta agendamentos, principalmente em hora cheia (aconteceu em 24/12/2026). Por isso, minutos
+    # quebrados e três tentativas por dia; repetir não faz mal, porque o comando refaz os mesmos dados.
+    - cron: "43 11 * * *"      # 8h43 em Brasília, depois dos últimos jogos da noite
+    - cron: "17 12 * * *"      # 9h17
+    - cron: "37 13 * * *"      # 10h37
   workflow_dispatch:
 
 permissions:
